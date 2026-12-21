@@ -16,10 +16,6 @@ function createHandler(env) {
   if (!env.DB || typeof env.DB.prepare !== 'function') {
     throw new Error('Cloudflare D1 binding DB is required');
   }
-  if (!env.GOOGLE_OAUTH_CLIENT_ID) {
-    throw new Error('GOOGLE_OAUTH_CLIENT_ID secret is required');
-  }
-
   const configured = TERABOX_REQUIRED.filter(name => Boolean(env[name]));
   if (configured.length > 0 && configured.length !== TERABOX_REQUIRED.length) {
     throw new Error('TeraBox configuration is partial; configure all owner secrets together or leave all unset');
@@ -52,6 +48,9 @@ function createHandler(env) {
   }
 
   const verifyIdentity = async jwt => {
+    if (!env.GOOGLE_OAUTH_CLIENT_ID) {
+      throw new Error('GOOGLE_OAUTH_CLIENT_ID secret is required');
+    }
     const { verifyGoogleIdentityToken } = await import('./google-identity.js');
     return verifyGoogleIdentityToken(jwt, env.GOOGLE_OAUTH_CLIENT_ID);
   };

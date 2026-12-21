@@ -8,7 +8,7 @@ function oracleArchiveUrl(value) {
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
     throw new Error('TERABOX_CONTAINER_URL must be an HTTPS origin or path without credentials, query, or fragment');
   }
-  return url.toString().replace(/\\/$/, '') + '/v1/archive';
+  return url.toString().replace(/\/$/, '') + '/v1/archive';
 }
 
 function createHandler(env) {

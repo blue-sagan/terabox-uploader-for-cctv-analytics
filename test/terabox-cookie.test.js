@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,6 +97,32 @@ test('does not overwrite an existing remote evidence file', async () => {
     objectName: 'clip.mp4',
     content: Buffer.from('hello'),
   }), /refusing to overwrite/);
+});
+
+
+test('verifies the upstream weak ETag format for multipart files', async () => {
+  const app = fakeApp();
+  const multiHash = { ...hash, chunks: ['a'.repeat(32), 'b'.repeat(32)] };
+  const weakEtag = createHash('md5').update(JSON.stringify(multiHash.chunks)).digest('hex');
+  app.getFileMeta = async () => ({
+    errno: 0,
+    info: [{ fs_id: 456, size: 5, md5: weakEtag }],
+  });
+  const archive = new TeraBoxCookieArchive({
+    ndus: 'owner-session-cookie-value-123456',
+    appFactory: () => app,
+    hashFileImpl: async () => multiHash,
+    uploadChunksImpl: async () => ({ ok: true }),
+    temporaryDirectory: tmpdir(),
+  });
+  const result = await archive.putEvidence({
+    identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true },
+    objectName: 'multipart-clip.mp4',
+    content: Buffer.from('hello'),
+  });
+  assert.equal(result.fsId, '456');
+  assert.equal(result.md5, weakEtag);
+  assert.equal(result.fileMd5, multiHash.file);
 });
 
 test('compares internal service token in constant time and rejects malformed values', () => {

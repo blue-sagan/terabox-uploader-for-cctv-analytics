@@ -314,6 +314,18 @@ export class TeraBoxOpenPlatform {
         typeof created.md5 !== 'string' || created.md5.toLowerCase() !== md5(content)) {
       throw new Error('TeraBox final file metadata did not match the uploaded evidence');
     }
+    const readback = await this.apiGet(context, '/openapi/api/list', {
+      dir: folderPath.replace(/\\/$/, ''), num: 100, page: 1, order: 'name', desc: 0,
+    }, 'final archive read-back');
+    const entries = Array.isArray(readback.info) ? readback.info :
+      Array.isArray(readback.list) ? readback.list : [];
+    const verified = entries.find(item =>
+      item.server_filename === objectName && item.path === path &&
+      String(item.fs_id) === String(created.fs_id));
+    if (!verified || Number(verified.size) !== content.length ||
+        typeof verified.md5 !== 'string' || verified.md5.toLowerCase() !== md5(content)) {
+      throw new Error('TeraBox remote metadata read-back did not match the uploaded evidence');
+    }
     return {
       fsId: String(created.fs_id), path, size: content.length,
       md5: md5(content), existing: false,

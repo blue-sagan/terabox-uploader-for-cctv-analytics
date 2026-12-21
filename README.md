@@ -15,7 +15,7 @@ The full upstream source snapshot is preserved under `vendor/legacy-upstream-ter
 
 ## Cloudflare setup
 
-The existing D1 database `terabox-evidence-gateway` remains bound as `DB` for idempotency and audit. The Worker and its TeraBox Container are configured but **not deployed**.
+The TeraBox uploader implementation was merged into `main` in PR #3 (merge commit `b4ebcda01aa161c6939a99fe90402ea31618022f`). The Worker and Container are configured in the repository but **have not been deployed**.
 
 Set the Google OAuth client ID using Wrangler:
 
@@ -30,7 +30,7 @@ npm install --ignore-scripts
 npm run connect:owner
 ```
 
-The helper displays a TeraBox QR code, waits for the Melyqra-owned account to approve login, then uploads the NDUS session and a generated internal Worker-to-Container token through Wrangler standard input. It does not print or write the cookie to disk. It asks for confirmation before changing Cloudflare secrets. **Never paste the NDUS cookie into ChatGPT, GitHub, logs, or customer-facing settings.**
+The helper displays a TeraBox QR code, waits for the Melyqra-owned account to approve login, then uploads the NDUS session and a generated internal Worker-to-Container token through Wrangler standard input after explicit confirmation. It does not print or write the cookie to disk. **Never paste the NDUS cookie into ChatGPT, GitHub, logs, or customer-facing settings.**
 
 If the session expires, rerun the owner QR setup. Do not add customer TeraBox cookies.
 
@@ -60,11 +60,11 @@ To run the Node gateway locally, set `GOOGLE_OAUTH_CLIENT_ID`, `TERABOX_NDUS`, a
 
 ## Current limits / production gates
 
-- The gateway demo HTTP cap is 10 MiB. Larger CCTV clips need R2 staging plus streaming/chunk transfer through the container before production.
-- The adapter tests use mocked TeraBox responses; they do not prove a live TeraBox account connection.
-- Cloudflare Container availability/limits and the account's Containers entitlement must be confirmed by a manual Wrangler dry run/build before deployment.
-- The Guard customer evidence-request, authenticated staff approval, WhatsApp notification and expiring delivery workflow remains a separate integration with the Melyqra Guard app.
-- No Worker or Container has been deployed. No PR has been merged.
+- The gateway demo HTTP cap is 10 MiB. Larger CCTV clips need private R2 staging plus streaming/chunk transfer through the Container.
+- Adapter tests use mocked TeraBox responses; they do not prove a live TeraBox account connection.
+- Cloudflare Container availability/limits, account entitlement, image build and outbound network capability must be confirmed by a manual Wrangler dry run/build before deployment.
+- The Guard customer evidence-request, authenticated staff approval, WhatsApp notification and expiring/revocable delivery workflow remains a separate integration with the Melyqra Guard app.
+- No Worker or Container has been deployed. A small non-sensitive live upload and remote read-back remain required after owner setup.
 
 ## Upstream attribution
 

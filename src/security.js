@@ -30,7 +30,7 @@ export function safeObjectName(value) {
       value === '.' || value === '..' ||
       !/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(value) ||
       value.endsWith('.') || value.endsWith(' ')) {
-    throw new Error('Invalid evidence object name');
+    throw Object.assign(new Error('Invalid evidence object name'), { status: 400 });
   }
   return value;
 }

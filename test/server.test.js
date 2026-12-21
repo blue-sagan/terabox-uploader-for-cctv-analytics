@@ -159,6 +159,7 @@ test('concurrent retries with one idempotency key produce one archive write', as
     assert.deepEqual([first.status, second.status].sort(), [200, 201]);
     assert.equal(uploads, 1);
   });
+});
 
 test('owner-only TeraBox OAuth exchange never returns token material', async () => {
   let exchanged = null;
@@ -193,5 +194,4 @@ test('owner-only TeraBox OAuth exchange never returns token material', async () 
     assert.deepEqual(await response.json(), { connected: true, userId: 'owner-1', apiDomain: 'www.terabox.com' });
     assert.equal(exchanged, 'one-time-code');
   });
-});
 });

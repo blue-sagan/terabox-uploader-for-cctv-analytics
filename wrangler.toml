@@ -13,20 +13,5 @@ database_name = "terabox-evidence-gateway"
 database_id = "46c476f5-d9ac-4a6e-bcff-1608f2b3dfd0"
 migrations_dir = "migrations"
 
-[[containers]]
-class_name = "TeraBoxArchiveContainer"
-scheduling_policy = "durable_object"
-
-[containers.images.base]
-dockerfile = "./Dockerfile"
-
-[[durable_objects.bindings]]
-name = "TERABOX_CONTAINER"
-class_name = "TeraBoxArchiveContainer"
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["TeraBoxArchiveContainer"]
-
 [secrets]
-required = ["GOOGLE_OAUTH_CLIENT_ID", "TERABOX_NDUS", "ARCHIVE_SERVICE_TOKEN"]
+required = ["GOOGLE_OAUTH_CLIENT_ID", "TERABOX_NDUS", "ARCHIVE_SERVICE_TOKEN", "TERABOX_CONTAINER_URL"]

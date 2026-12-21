@@ -7,7 +7,6 @@ import { stdin, stdout } from 'node:process';
 import qr from 'qrcode-terminal';
 import TeraBoxApp from 'terabox-api';
 
-const WORKER_NAME = 'terabox-evidence-gateway';
 const LOGIN_TIMEOUT_MS = 3 * 60 * 1000;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -145,7 +144,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(() => {
     process.stderr.write('Owner setup failed. No session value was printed. Verify the QR login and Wrangler status, then retry.\n');
     process.exitCode = 1;

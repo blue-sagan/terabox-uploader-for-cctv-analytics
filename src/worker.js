@@ -1,4 +1,4 @@
-import { httpServerHandler } from 'cloudflare:node';
+import { handleAsNodeRequest } from 'cloudflare:node';
 import { createEvidenceServer } from './server.js';
 import { TeraBoxOpenPlatform } from './terabox-openapi.js';
 import { D1EncryptedTokenStore, D1IdempotencyStore, D1AuditLog } from './d1-stores.js';
@@ -64,7 +64,8 @@ function createHandler(env) {
     teraboxClient,
     idempotencyStore,
   });
-  return httpServerHandler(server);
+  server.listen(8080);
+  return request => handleAsNodeRequest(8080, request);
 }
 
 let handler;
@@ -72,6 +73,6 @@ let handler;
 export default {
   fetch(request, env, ctx) {
     if (!handler) handler = createHandler(env);
-    return handler.fetch(request, env, ctx);
+    return handler(request, env, ctx);
   },
 };

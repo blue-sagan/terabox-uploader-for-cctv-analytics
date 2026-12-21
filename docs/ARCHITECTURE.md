@@ -5,57 +5,45 @@
 1. Google OIDC ID tokens are verified server-side against Google's rotating JWKS, issuer, audience, signature, expiry and verified-email claim.
 2. The immutable Google `sub` is the authorization identity. A verified `@gmail.com` address is used only as the human-readable TeraBox folder label.
 3. The caller cannot choose a tenant path, TeraBox account, remote URL or archive reference.
-4. One owner-authorized TeraBox account is used for archive writes. The customer and Melyqra Guard staff do not receive the account's TeraBox credentials or raw share/download URLs.
+4. One Melyqra-owned TeraBox account is used for archive writes. Customers and Guard staff never receive its NDUS cookie or raw TeraBox links.
 5. The Cloudflare Worker exposes a service API. Melyqra Guard must call it over a private authenticated channel; do not expose archive ingestion to arbitrary browsers.
 
 ## Runtime and durable state
 
-- `src/worker.js` adapts the Node HTTP service through Cloudflare's documented `httpServerHandler` bridge with `nodejs_compat`.
-- `wrangler.toml` binds the dedicated `terabox-evidence-gateway` D1 database as `DB`.
-- `D1EncryptedTokenStore` persists AES-256-GCM-encrypted owner OAuth tokens in D1.
-- `D1EncryptedTokenStore.withLock` uses a lease row to serialize refresh-token rotation across Worker isolates.
+- `src/worker.js` adapts the Node HTTP gateway through Cloudflare's `cloudflare:node` bridge with `nodejs_compat`.
+- Cloudflare Durable Objects host a private Container for the Node.js TeraBox client. The library uses Node TLS/Undici networking and must not be assumed to run in a Workers isolate.
+- The Worker binds the dedicated `terabox-evidence-gateway` D1 database as `DB`.
 - `D1IdempotencyStore` atomically reserves archive operations, returns completed replays, and reclaims expired leases.
-- `D1AuditLog` writes metadata-only audit events; it deliberately omits customer email folder paths and raw URLs.
-- The local Node demo uses the encrypted file token store and in-memory idempotency adapter. The Cloudflare Worker is the intended persistent runtime.
+- `D1AuditLog` writes metadata-only audit events; it deliberately omits Gmail folder paths and raw URLs.
+- The owner NDUS session cookie and Worker-to-Container shared token are Cloudflare Worker secrets. The Worker passes them to the private Container at startup; neither is persisted in D1 or returned by an API.
+- The local Node demo uses the same cookie adapter directly. Temporary evidence files are created with restrictive permissions and removed after upload attempts.
+
+## TeraBox authentication and owner setup
+
+The runtime uses the cloned `seiya-dev/terabox-node` approach through its `terabox-api` package dependency. It does not use TeraBox Open Platform registration, client credentials, OAuth, or official API tokens.
+
+The owner runs `npm run connect:owner` from a trusted local machine. The helper uses the upstream QR login flow, extracts only the NDUS cookie value in memory, asks for confirmation, and writes the value to the Cloudflare Worker secret using Wrangler standard input. It never prints or writes the cookie to disk. The helper also generates and uploads a separate internal Worker-to-Container token. Use only a dedicated Melyqra-owned TeraBox account.
 
 ## Upload protocol
 
 - Require a verified Google ID token and idempotency key.
 - Accept a bounded base64 payload (10 MiB demo/API cap; production CCTV clips should use private R2 staging and streaming internal transfer).
 - Verify SHA-256 before archive.
-- Construct `<TERABOX_APP_ROOT>/evidence/<verified-lowercase-gmail>/` server-side.
-- Verify that the tenant directory exists before uploading.
-- Retain source staging until remote final metadata and a post-upload folder listing match expected path, size, file ID and MD5.
+- Derive `/evidence/<verified-lowercase-gmail>/` server-side. The caller cannot supply a remote path.
+- Use the cloned TeraBox client to check the owner session and create the tenant folder when absent.
+- Hash the local staged file using the upstream helper, precreate the upload, send missing chunks, and finalize the file.
+- Verify final remote size and MD5. Existing files with a different size or checksum are never overwritten.
 - Audit metadata only; never log tokens, content, cookies, or raw TeraBox URLs.
 - Return only an opaque `terabox-fsid:<id>` reference to the internal caller.
 
-## Official TeraBox adapter
+## Runtime package and upstream source
 
-The Melyqra adapter uses TeraBox's documented Open Platform application credentials and OAuth authorization-code exchange. It then resolves the account-specific `api_domain` and `upload_domain` from `/oauth/tokeninfo`. Refresh uses the rotating refresh token and persists the replacement token after success.
-
-Uploads follow the documented sequence:
-1. `/openapi/api/precreate` with the absolute app-scoped path and per-chunk MD5 list.
-2. `/rest/2.0/pcs/superfile2` on the returned upload domain, in precreate block order.
-3. `/openapi/api/create` with `rtype=0` (fail on name conflict; never overwrite).
-4. Verify returned final path, size, file ID and MD5.
-5. List the remote tenant folder and verify the new file's path, size, file ID and MD5 again.
-
-The TeraBox access token is supplied only in server-to-server API requests. The adapter rejects provider-supplied API domains outside `*.terabox.com` to prevent SSRF. Redirects are disabled for authenticated calls.
-
-The upstream `terabox-node` project uses an NDUS web-session cookie and includes interactive login output that can expose cookie material. That implementation is preserved for review only; it is not part of the Melyqra runtime.
-
-## Token persistence
-
-Cloudflare Worker tokens are encrypted before they enter D1. The encryption key, TeraBox application credentials, Google OAuth client ID and owner admin token are Worker secrets. D1 stores only the authenticated-encryption envelope. The local Node demo uses an AES-256-GCM encrypted file on a persistent private volume.
-
-## Folder provisioning
-
-The public TeraBox Open Platform documentation specifies an application-scoped root and documents list, precreate, multipart upload and create-file operations. It does not document a supported directory-creation operation. The adapter therefore checks that the tenant folder exists and fails closed when it does not. Automatic folder creation must wait for TeraBox to confirm an official supported endpoint; do not guess an undocumented `mkdir` API.
+The MIT-licensed upstream source is preserved under `vendor/legacy-upstream-terabox-node/` for review and attribution. The runtime imports the maintained `terabox-api` package, not the upstream CLI entrypoints. Interactive CLI commands, login output that prints cookies, and destructive sync/delete modules are not invoked.
 
 ## Current limitations
 
-- The owner must obtain Open Platform credentials and authorize the TeraBox account. No credentials are included in the repository.
-- Tenant folders must be provisioned in the TeraBox app until the provider documents a supported folder-creation API.
-- The current HTTP payload cap is for deterministic integration tests; production CCTV clips must use private R2 staging/streaming.
+- The current HTTP payload cap is 10 MiB. Production CCTV clips need private R2 staging and streaming/chunk transfer through the Container.
+- Mocked adapter tests do not prove a live owner-account upload. A small non-sensitive upload and remote read-back must be performed after the owner session is configured.
+- Cloudflare Container availability, build support and outbound network capability must be confirmed with a manual Wrangler dry run in the account.
 - The Guard customer request/reviewer workflow, WhatsApp notification, and authenticated expiring/revocable delivery gateway are not implemented in this repository. Integrate them with Melyqra Guard before customer delivery is enabled.
-- The Cloudflare Worker and D1 schema are configured, but the Worker is intentionally not deployed and the PR is not merged.
+- The Worker and Container are configured but intentionally not deployed; the PR remains unmerged.

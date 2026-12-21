@@ -234,3 +234,49 @@ test('refreshes TeraBox domain metadata after the documented one-hour cache wind
   assert.equal(stored.domainsFetchedAt, now);
   assert.equal(calls, 1);
 });
+
+
+test('accepts the documented multipart upload success response when errno is omitted', async () => {
+  const content = Buffer.from('official multipart response fixture');
+  const tokenStore = {
+    async get() {
+      return {
+        accessToken: 'owner-access', refreshToken: 'owner-refresh',
+        expiresAt: 1700009999000, refreshExpiresAt: 1702500000000,
+        domainsFetchedAt: 1700000000000, apiDomain: 'www.terabox.com',
+        uploadDomain: 'c-jp.terabox.com', userId: 'owner-1',
+      };
+    },
+    async set() {},
+  };
+  const fetchImpl = async url => {
+    if (String(url).includes('/openapi/api/list')) {
+      const dir = new URL(String(url)).searchParams.get('dir');
+      return response({ errno: 0, info: dir.endsWith('/evidence')
+        ? [{ server_filename: 'a@gmail.com', isdir: 1, path: dir + '/a@gmail.com' }]
+        : [{ server_filename: 'clip.mp4', isdir: 0, path: dir + '/clip.mp4',
+          fs_id: 987654321, size: content.length, md5: md5(content) }] });
+    }
+    if (String(url).includes('/openapi/api/precreate')) {
+      return response({ errno: 0, uploadid: 'upload-no-errno', block_list: [0], return_type: 1 });
+    }
+    if (String(url).includes('/rest/2.0/pcs/superfile2')) {
+      // TeraBox's published multipart response example omits errno.
+      return response({ md5: md5(content), partseq: 0, request_id: 123456, uploadid: 'upload-no-errno' });
+    }
+    if (String(url).includes('/openapi/api/create')) {
+      return response({ errno: 0, fs_id: 987654321, path: appRoot + '/evidence/a@gmail.com/clip.mp4',
+        size: content.length, md5: md5(content) });
+    }
+    throw new Error('Unexpected request: ' + url);
+  };
+  const api = new TeraBoxOpenPlatform({
+    ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot,
+  });
+  const result = await api.putEvidence({
+    identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true },
+    objectName: 'clip.mp4', content,
+  });
+  assert.equal(result.fsId, '987654321');
+  assert.equal(result.size, content.length);
+});

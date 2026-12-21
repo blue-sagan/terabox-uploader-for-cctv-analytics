@@ -134,3 +134,17 @@ test('a stale D1 upload lease owner cannot complete or release a reclaimed reser
   });
   db.database.close();
 });
+
+
+test('D1 idempotency heartbeat extends the lease only for the current owner', async () => {
+  const db = await createD1();
+  const store = new D1IdempotencyStore({ db, leaseMs: 1000, ttlMs: 10000 });
+  const key = 'google-subject:lease-heartbeat-0001';
+  const input = { sha256: 'f'.repeat(64), objectName: 'clip.mp4' };
+  const reservation = await store.reserve(key, input, 1000);
+  await store.renew(key, reservation.ownerToken, 1900);
+  assert.equal((await store.reserve(key, input, 2001)).status, 'pending');
+  await assert.rejects(store.renew(key, 'not-the-owner-token', 2002), /reservation was lost/);
+  assert.equal((await store.reserve(key, input, 2901)).status, 'owner');
+  db.database.close();
+});

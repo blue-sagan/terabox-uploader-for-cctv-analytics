@@ -23,7 +23,7 @@ function trustedTeraBoxDomain(value) {
 }
 
 function appRootPath(value) {
-  if (typeof value !== 'string' || !value.startsWith('/') ||
+  if (typeof value !== 'string' || !value.startsWith('/From：Other Applications/') ||
       value.length > 512 || value.includes('\\') ||
       value.split('/').some(part => part === '.' || part === '..') ||
       /[\u0000-\u001f]/.test(value)) {
@@ -155,10 +155,16 @@ export class TeraBoxOpenPlatform {
       throw new Error('TeraBox returned an incomplete token response');
     }
     const domains = await this.tokenInfo(data.access_token);
+    const existing = await this.tokenStore.get();
+    if (existing && existing.userId !== domains.userId) {
+      throw new Error('A different TeraBox owner account is already connected; disconnect it explicitly before switching archive ownership');
+    }
     const record = {
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
       expiresAt: this.now() + Number(data.expires_in) * 1000,
+      refreshExpiresAt: this.now() + 30 * 24 * 60 * 60 * 1000,
+      domainsFetchedAt: this.now(),
       ...domains,
     };
     await this.tokenStore.set(record);
@@ -166,6 +172,9 @@ export class TeraBoxOpenPlatform {
   }
 
   async refreshTokens(record) {
+    if (!Number.isFinite(record.refreshExpiresAt) || record.refreshExpiresAt <= this.now()) {
+      throw new Error('TeraBox owner authorization expired; reauthorize the owner account');
+    }
     const data = await this.authPost('/oauth/refreshtoken', this.signedFields({
       client_secret: this.clientSecret,
       refresh_token: record.refreshToken,
@@ -182,6 +191,8 @@ export class TeraBoxOpenPlatform {
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
       expiresAt: this.now() + Number(data.expires_in) * 1000,
+      refreshExpiresAt: record.refreshExpiresAt,
+      domainsFetchedAt: this.now(),
       ...domains,
     };
     await this.tokenStore.set(updated);
@@ -196,6 +207,8 @@ export class TeraBoxOpenPlatform {
       userId: record?.userId ?? null,
       apiDomain: record?.apiDomain ?? null,
       expiresAt: record?.expiresAt ?? null,
+      refreshExpiresAt: record?.refreshExpiresAt ?? null,
+      needsReauthorization: Boolean(record && record.refreshExpiresAt <= this.now()),
     };
   }
 
@@ -207,12 +220,22 @@ export class TeraBoxOpenPlatform {
           typeof record.refreshToken !== 'string' || typeof record.userId !== 'string') {
         throw new Error('TeraBox owner account is not connected');
       }
-      if (record.expiresAt > this.now() + 120000) return record;
+      if (record.expiresAt > this.now() + 120000 &&
+          Number.isFinite(record.domainsFetchedAt) &&
+          record.domainsFetchedAt > this.now() - 60 * 60 * 1000) return record;
       const refreshIfNeeded = async () => {
         const latest = await this.tokenStore.get();
         if (!latest) throw new Error('TeraBox owner account is not connected');
-        if (latest.expiresAt > this.now() + 120000) return latest;
-        return this.refreshTokens(latest);
+        if (latest.expiresAt <= this.now() + 120000) return this.refreshTokens(latest);
+        if (Number.isFinite(latest.domainsFetchedAt) &&
+            latest.domainsFetchedAt > this.now() - 60 * 60 * 1000) return latest;
+        const domains = await this.tokenInfo(latest.accessToken);
+        if (domains.userId !== latest.userId) {
+          throw new Error('TeraBox owner account changed; refusing to switch archive ownership');
+        }
+        const updated = { ...latest, ...domains, domainsFetchedAt: this.now() };
+        await this.tokenStore.set(updated);
+        return updated;
       };
       return typeof this.tokenStore.withLock === 'function'
         ? this.tokenStore.withLock(refreshIfNeeded)
@@ -285,7 +308,8 @@ export class TeraBoxOpenPlatform {
 
     if (Number(precreate.return_type) === 2) {
       const existing = precreate.info;
-      if (!existing || Number(existing.size) !== content.length ||
+      if (!existing || !existing.fs_id || existing.path !== path ||
+          Number(existing.size) !== content.length ||
           typeof existing.md5 !== 'string' || existing.md5.toLowerCase() !== md5(content)) {
         throw new Error('An existing remote file does not match the evidence size and checksum; refusing to treat it as archived');
       }

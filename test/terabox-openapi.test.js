@@ -300,7 +300,7 @@ test('rejects an oversized chunked TeraBox response without a Content-Length hea
     ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot,
   });
   await assert.rejects(
-    api.putEvidence({ identity, objectName: 'clip.mp4', content }),
+    api.putEvidence({ identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }, objectName: 'clip.mp4', content }),
     /response was too large/,
   );
 });

@@ -12,6 +12,7 @@ const response = (body, ok = true) => ({
   ok, status: ok ? 200 : 400, text: async () => JSON.stringify(body),
 });
 const md5 = value => createHash('md5').update(value).digest('hex');
+const appRoot = '/From：Other Applications/MelyqraGuard-123';
 
 test('signs OAuth requests using the documented ordered MD5 input', () => {
   const expected = createHash('md5')
@@ -73,7 +74,7 @@ test('rejects tokeninfo domains outside TeraBox to prevent SSRF', async () => {
 
 test('refreshes a single-use rotating refresh token and persists its replacement', async () => {
   const tokenStore = {
-    value: { accessToken: 'expired', refreshToken: 'old-refresh', expiresAt: 1, apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1' },
+    value: { accessToken: 'expired', refreshToken: 'old-refresh', expiresAt: 1, refreshExpiresAt: 1702500000000, domainsFetchedAt: 1, apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1' },
     async get() { return this.value; },
     async set(value) { this.value = value; },
   };
@@ -99,7 +100,7 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
     async get() {
       return {
         accessToken: 'owner-access', refreshToken: 'owner-refresh',
-        expiresAt: 1700009999000, apiDomain: 'www.terabox.com',
+        expiresAt: 1700009999000, refreshExpiresAt: 1702500000000, domainsFetchedAt: 1700000000000, apiDomain: 'www.terabox.com',
         uploadDomain: 'c-jp.terabox.com', userId: 'owner-1',
       };
     },
@@ -109,12 +110,12 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
     calls.push({ url: String(url), options });
     if (String(url).includes('/openapi/api/list')) {
       const dir = new URL(String(url)).searchParams.get('dir');
-      if (dir === '/app/evidence') {
-        return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/app/evidence/a@gmail.com' }] });
+      if (dir === '/From：Other Applications/MelyqraGuard-123/evidence') {
+        return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/From：Other Applications/MelyqraGuard-123/evidence/a@gmail.com' }] });
       }
       return response({ errno: 0, info: [{
         server_filename: 'clip.mp4', isdir: 0,
-        path: '/app/evidence/a@gmail.com/clip.mp4',
+        path: '/From：Other Applications/MelyqraGuard-123/evidence/a@gmail.com/clip.mp4',
         fs_id: 987654321, size: content.length, md5: md5(content),
       }] });
     }
@@ -130,13 +131,13 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
       return response({ errno: 0, md5: md5(content), partseq: 0 });
     }
     if (String(url).includes('/openapi/api/create')) {
-      return response({ errno: 0, fs_id: 987654321, path: '/app/evidence/a@gmail.com/clip.mp4', size: content.length, md5: md5(content) });
+      return response({ errno: 0, fs_id: 987654321, path: '/From：Other Applications/MelyqraGuard-123/evidence/a@gmail.com/clip.mp4', size: content.length, md5: md5(content) });
     }
     throw new Error('Unexpected request: ' + url);
   };
   const api = new TeraBoxOpenPlatform({
     ...credentials, tokenStore, fetchImpl, now: () => 1700000000000,
-    appRoot: '/app', chunkSize: 8 * 1024 * 1024,
+    appRoot, chunkSize: 8 * 1024 * 1024,
   });
   const result = await api.putEvidence({
     identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true },
@@ -150,14 +151,14 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
   const createForm = calls[3].options.body;
   assert.match(calls[4].url, /openapi\/api\/list/);
   assert.equal(createForm.get('rtype'), '0');
-  assert.equal(createForm.get('path'), '/app/evidence/a@gmail.com/clip.mp4');
+  assert.equal(createForm.get('path'), '/From：Other Applications/MelyqraGuard-123/evidence/a@gmail.com/clip.mp4');
 });
 
 test('does not report an existing file as archived without matching size and MD5', async () => {
   const content = Buffer.from('same evidence');
   const tokenStore = {
     async get() {
-      return { accessToken: 'a', refreshToken: 'r', expiresAt: 1700009999000, apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1' };
+      return { accessToken: 'a', refreshToken: 'r', expiresAt: 1700009999000, refreshExpiresAt: 1702500000000, domainsFetchedAt: 1700000000000, apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1' };
     },
     async set() {},
   };
@@ -165,7 +166,7 @@ test('does not report an existing file as archived without matching size and MD5
     if (String(url).includes('/openapi/api/list')) {
       return response({ errno: 0, info: [{
         server_filename: 'a@gmail.com', isdir: 1,
-        path: '/app/evidence/a@gmail.com',
+        path: '/From：Other Applications/MelyqraGuard-123/evidence/a@gmail.com',
       }] });
     }
     return response({
@@ -173,7 +174,7 @@ test('does not report an existing file as archived without matching size and MD5
       info: { size: content.length, md5: '0'.repeat(32), fs_id: 22 },
     });
   };
-  const api = new TeraBoxOpenPlatform({ ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot: '/app' });
+  const api = new TeraBoxOpenPlatform({ ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot });
   await assert.rejects(api.putEvidence({
     identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true },
     objectName: 'clip.mp4', content,
@@ -196,7 +197,7 @@ test('refuses to use an expired 30-day refresh token and requires owner reauthor
   };
   const api = new TeraBoxOpenPlatform({
     ...credentials, tokenStore, fetchImpl: async () => { throw new Error('must not refresh expired grant'); },
-    now: () => now, appRoot: '/app',
+    now: () => now, appRoot,
   });
   await assert.rejects(api.getAccessContext(), /authorization expired; reauthorize/);
 });
@@ -215,7 +216,7 @@ test('refreshes TeraBox domain metadata after the documented one-hour cache wind
     async set(value) { stored = value; },
   };
   const api = new TeraBoxOpenPlatform({
-    ...credentials, tokenStore, now: () => now, appRoot: '/app',
+    ...credentials, tokenStore, now: () => now, appRoot,
     fetchImpl: async url => {
       calls++;
       assert.ok(String(url).endsWith('/oauth/tokeninfo'));

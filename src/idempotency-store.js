@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export class MemoryIdempotencyStore {
   constructor({ leaseMs = 60000, ttlMs = 24 * 60 * 60 * 1000 } = {}) {
     this.records = new Map();
@@ -18,17 +20,18 @@ export class MemoryIdempotencyStore {
       }
       if (current.leaseUntil > now) return { status: 'pending' };
     }
+    const ownerToken = randomUUID();
     this.records.set(key, {
-      sha256, objectName, status: 'pending',
+      sha256, objectName, status: 'pending', ownerToken,
       archiveRef: null, leaseUntil: now + this.leaseMs,
       expiresAt: now + this.ttlMs,
     });
-    return { status: 'owner' };
+    return { status: 'owner', ownerToken };
   }
 
-  async complete(key, archiveRef, now = Date.now()) {
+  async complete(key, archiveRef, now = Date.now(), ownerToken) {
     const record = this.records.get(key);
-    if (!record || record.status !== 'pending') {
+    if (!record || record.status !== 'pending' || record.ownerToken !== ownerToken) {
       throw new Error('In-memory idempotency reservation was lost before completion');
     }
     this.records.set(key, {
@@ -37,8 +40,8 @@ export class MemoryIdempotencyStore {
     });
   }
 
-  async release(key) {
+  async release(key, ownerToken) {
     const record = this.records.get(key);
-    if (record?.status === 'pending') this.records.delete(key);
+    if (record?.status === 'pending' && record.ownerToken === ownerToken) this.records.delete(key);
   }
 }

@@ -1,10 +1,16 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import TeraBoxApp from 'terabox-api';
 import { hashFile, uploadChunks } from 'terabox-api/helper.js';
 import { tenantEvidencePath, safeObjectName } from './security.js';
+
+function expectedRemoteMd5(hash) {
+  return hash.chunks.length > 1
+    ? createHash('md5').update(JSON.stringify(hash.chunks)).digest('hex')
+    : hash.file;
+}
 
 function providerOk(result, operation) {
   if (!result || Number(result.errno) !== 0) {
@@ -82,10 +88,10 @@ export class TeraBoxCookieArchive {
         const meta = providerOk(await app.getFileMeta([fullPath]), 'existing evidence verification');
         const record = meta.info?.[0];
         if (!record || Number(record.size) !== content.length ||
-            typeof record.md5 !== 'string' || record.md5.toLowerCase() !== hash.file) {
+            typeof record.md5 !== 'string' || record.md5.toLowerCase() !== remoteMd5) {
           throw new Error('An existing remote file failed size or checksum verification');
         }
-        return { fsId: String(record.fs_id), path: fullPath, size: content.length, md5: hash.file, existing: true };
+        return { fsId: String(record.fs_id), path: fullPath, size: content.length, md5: remoteMd5, fileMd5: hash.file, existing: true };
       }
 
       const uploadData = {
@@ -118,14 +124,15 @@ export class TeraBoxCookieArchive {
       const readback = providerOk(await app.getFileMeta([created.path]), 'final evidence read-back');
       const finalMeta = readback.info?.[0];
       if (!finalMeta || Number(finalMeta.size) !== content.length ||
-          typeof finalMeta.md5 !== 'string' || finalMeta.md5.toLowerCase() !== hash.file) {
+          typeof finalMeta.md5 !== 'string' || finalMeta.md5.toLowerCase() !== remoteMd5) {
         throw new Error('TeraBox remote evidence failed final size or MD5 verification');
       }
       return {
         fsId: String(finalMeta.fs_id ?? created.fs_id),
         path: created.path,
         size: content.length,
-        md5: hash.file,
+        md5: remoteMd5,
+        fileMd5: hash.file,
         existing: false,
       };
     } finally {

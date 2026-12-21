@@ -23,6 +23,7 @@ jobs:
       - name: Cloudflare Worker runtime smoke test
         env:
           GOOGLE_OAUTH_CLIENT_ID: ci-demo-client-id
+          SMOKE_BASE_URL: http://127.0.0.1:8787
         run: |
           set -euo pipefail
           npm run dev -- --local --port 8787 > /tmp/wrangler.log 2>&1 &

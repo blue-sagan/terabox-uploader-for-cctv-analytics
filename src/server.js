@@ -1,11 +1,10 @@
 import { createServer as nodeCreateServer } from 'node:http';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { tenantEvidencePath, safeObjectName } from './security.js';
+import { MemoryIdempotencyStore } from './idempotency-store.js';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_IDEMPOTENCY_ENTRIES = 5000;
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -119,17 +118,9 @@ async function readJson(req) {
   catch { throw Object.assign(new Error('Invalid JSON body'), { status: 400 }); }
 }
 
-function pruneIdempotency(store, now) {
-  if (store.size < MAX_IDEMPOTENCY_ENTRIES) return;
-  for (const [key, value] of store) {
-    if (value.expiresAt <= now) store.delete(key);
-    if (store.size < MAX_IDEMPOTENCY_ENTRIES * 0.8) break;
-  }
-}
-
-export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now, ownerAdminToken, teraboxClient }) {
+export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now, ownerAdminToken, teraboxClient, idempotencyStore }) {
   if (typeof verifyIdentity !== 'function') throw new Error('Identity verifier is required');
-  const idempotency = new Map();
+  const idempotency = idempotencyStore || new MemoryIdempotencyStore();
   const inFlight = new Map();
 
   return nodeCreateServer(async (req, res) => {
@@ -196,56 +187,78 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
       }
       const idempotencyKey = `${identity.sub}:${key}`;
       const timestamp = now();
-      const previous = idempotency.get(idempotencyKey);
-      if (previous && previous.expiresAt > timestamp) {
-        if (previous.sha256 !== sha256 || previous.objectName !== objectName) {
-          return send(res, 409, { error: 'idempotency_conflict', requestId });
-        }
-        return send(res, 200, { requestId, status: 'accepted', archiveRef: previous.archiveRef, replay: true });
-      }
-      if (previous) idempotency.delete(idempotencyKey);
-
-      const pending = inFlight.get(idempotencyKey);
-      if (pending) {
-        if (pending.sha256 !== sha256 || pending.objectName !== objectName) {
-          return send(res, 409, { error: 'idempotency_conflict', requestId });
-        }
-        const archiveRef = await pending.promise;
-        return send(res, 200, { requestId, status: 'accepted', archiveRef, replay: true });
-      }
-
       if (!archiveAdapter || typeof archiveAdapter.put !== 'function') {
         return send(res, 503, { error: 'archive_adapter_unavailable', requestId });
       }
 
+      const localPending = inFlight.get(idempotencyKey);
+      if (localPending) {
+        if (localPending.sha256 !== sha256 || localPending.objectName !== objectName) {
+          return send(res, 409, { error: 'idempotency_conflict', requestId });
+        }
+        try {
+          const archiveRef = await localPending.promise;
+          return send(res, 200, { requestId, status: 'accepted', archiveRef, replay: true });
+        } catch {
+          return send(res, 503, { error: 'archive_retry_required', requestId });
+        }
+      }
+
+      const reservation = await idempotency.reserve(
+        idempotencyKey, { sha256, objectName }, timestamp,
+      );
+      if (reservation.status === 'conflict') {
+        return send(res, 409, { error: 'idempotency_conflict', requestId });
+      }
+      if (reservation.status === 'completed') {
+        return send(res, 200, {
+          requestId, status: 'accepted', archiveRef: reservation.archiveRef, replay: true,
+        });
+      }
+      if (reservation.status === 'pending') {
+        res.writeHead(202, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          'retry-after': '2',
+          'x-content-type-options': 'nosniff',
+        });
+        res.end(JSON.stringify({ requestId, status: 'processing', retryAfterSeconds: 2 }));
+        return;
+      }
+      if (reservation.status !== 'owner') {
+        throw new Error('Idempotency reservation returned an unknown state');
+      }
+
       const pendingEntry = { sha256, objectName, promise: null };
       pendingEntry.promise = (async () => {
-        const archiveRef = await archiveAdapter.put({
-          tenantSubject: identity.sub,
-          identity,
-          tenantPath,
-          objectName,
-          content,
-          sha256,
-        });
-        if (!archiveRef || typeof archiveRef !== 'string' || archiveRef.length > 512 ||
-            /https?:\/\//i.test(archiveRef)) {
-          throw new Error('Archive adapter returned an invalid private reference');
+        try {
+          const archiveRef = await archiveAdapter.put({
+            tenantSubject: identity.sub,
+            identity,
+            tenantPath,
+            objectName,
+            content,
+            sha256,
+          });
+          if (!archiveRef || typeof archiveRef !== 'string' || archiveRef.length > 512 ||
+              /https?:\/\//i.test(archiveRef)) {
+            throw new Error('Archive adapter returned an invalid private reference');
+          }
+          await audit({
+            event: 'evidence.archived',
+            requestId,
+            tenantSubject: identity.sub,
+            tenantPath,
+            objectName,
+            sha256,
+            at: new Date(now()).toISOString(),
+          });
+          await idempotency.complete(idempotencyKey, archiveRef, now());
+          return archiveRef;
+        } catch (error) {
+          await idempotency.release(idempotencyKey).catch(() => {});
+          throw error;
         }
-        pruneIdempotency(idempotency, now());
-        idempotency.set(idempotencyKey, {
-          sha256, objectName, archiveRef, expiresAt: now() + IDEMPOTENCY_TTL_MS,
-        });
-        await audit({
-          event: 'evidence.archived',
-          requestId,
-          tenantSubject: identity.sub,
-          tenantPath,
-          objectName,
-          sha256,
-          at: new Date(now()).toISOString(),
-        });
-        return archiveRef;
       })();
       inFlight.set(idempotencyKey, pendingEntry);
       try {

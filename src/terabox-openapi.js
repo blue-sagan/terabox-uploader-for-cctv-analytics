@@ -315,7 +315,7 @@ export class TeraBoxOpenPlatform {
       throw new Error('TeraBox final file metadata did not match the uploaded evidence');
     }
     const readback = await this.apiGet(context, '/openapi/api/list', {
-      dir: folderPath.replace(/\\/$/, ''), num: 100, page: 1, order: 'name', desc: 0,
+      dir: (folderPath.endsWith('/') ? folderPath.slice(0, -1) : folderPath), num: 100, page: 1, order: 'name', desc: 0,
     }, 'final archive read-back');
     const entries = Array.isArray(readback.info) ? readback.info :
       Array.isArray(readback.list) ? readback.list : [];

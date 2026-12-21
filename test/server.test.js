@@ -114,7 +114,7 @@ test('rejects path traversal and checksum tampering before archive write', async
   }, async base => {
     const headers = { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'bad-request-000001' };
     const traversal = payload('x'); traversal.objectName = '../escape.mp4';
-    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(traversal) })).status, 500);
+    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(traversal) })).status, 400);
     const tampered = payload('x'); tampered.sha256 = '0'.repeat(64);
     assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(tampered) })).status, 422);
     assert.equal(uploads, 0);

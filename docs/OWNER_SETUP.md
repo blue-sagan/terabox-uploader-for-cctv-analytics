@@ -13,7 +13,7 @@ There is no Open Platform registration, client ID, client secret, private secret
 
 ## 2. Prepare Cloudflare
 
-The Worker must be deployed manually before secrets can be uploaded. Do not deploy until the Cloudflare Container configuration has been reviewed and the account's Container entitlement is confirmed.
+The Worker must be deployed manually before secrets can be uploaded. The uploader implementation is already merged into `main`; do not wait for or attempt to merge the old draft PR. Do not deploy until the Cloudflare Container configuration has been reviewed and the account's Container entitlement/build support is confirmed.
 
 Set the Google OAuth client ID through Wrangler:
 
@@ -43,7 +43,7 @@ The script:
 
 The cookie is not printed, saved to disk, or sent to ChatGPT. The script refuses to upload secrets until you confirm. Run it only from a trusted computer and never use a customer TeraBox account.
 
-If the Cloudflare Worker has not yet been deployed, the secret upload will fail safely. Deploy only after reviewing the draft PR and Cloudflare Container support, then rerun the setup script.
+If the Cloudflare Worker has not yet been deployed, the secret upload will fail safely. Deploy only after reviewing the Cloudflare Container support and configuration, then rerun the setup script.
 
 ## 4. Run a live owner-account verification
 

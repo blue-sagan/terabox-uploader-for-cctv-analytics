@@ -75,7 +75,7 @@ npx.cmd wrangler d1 migrations apply terabox-evidence-gateway --remote
 npx.cmd wrangler deploy
 ```
 
-The CI workflow is configured for a clean install, a full dependency audit (`npm audit --audit-level=high`), the Node test suite, syntax checks and a local Wrangler Worker HTTP smoke test. A separate local demo suite was run against the gateway modules; mocked TeraBox fixtures do not prove a live TeraBox account connection.
+The CI workflow is configured for a clean install, a full dependency audit (`npm audit --audit-level=high`), the Node test suite, syntax checks and a local Wrangler Worker HTTP smoke test. GitHub Actions run [#120](https://github.com/blue-sagan/terabox-uploader-for-cctv-analytics/actions/runs/50768994251) passed: 42 tests (41 passed, 0 failed, 1 opt-in smoke test skipped in the unit-test phase), full dependency audit and syntax checks all passed; the separate Worker HTTP smoke test also passed. CI generates and uploads a package-lock artifact before `npm ci`; the lockfile is not yet committed. Mocked TeraBox fixtures do not prove a live TeraBox account connection.
 
 ## Remaining external/production gates
 

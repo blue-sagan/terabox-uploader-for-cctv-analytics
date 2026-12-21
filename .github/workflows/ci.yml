@@ -25,11 +25,11 @@ jobs:
           SMOKE_BASE_URL: http://127.0.0.1:8787
         run: |
           set -euo pipefail
-          npm run dev -- --local --port 8787 > /tmp/wrangler.log 2>&1 &
+          ./node_modules/.bin/wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
           WRANGLER_PID=$!
           trap 'kill "$WRANGLER_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
-            if curl --silent --fail http://127.0.0.1:8787/healthz >/dev/null; then
+            if curl --silent --fail --max-time 2 http://127.0.0.1:8787/healthz >/dev/null; then
               break
             fi
             if ! kill -0 "$WRANGLER_PID" 2>/dev/null; then

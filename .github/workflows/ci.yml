@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "ci/**"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,8 +14,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci --ignore-scripts
-      - run: npm audit --omit=dev
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run check
+      - name: Cloudflare Worker runtime smoke test
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ci-demo-client-id
+        run: |
+          set -euo pipefail
+          npm run dev -- --local --port 8787 > /tmp/wrangler.log 2>&1 &
+          WRANGLER_PID=$!
+          trap 'kill "$WRANGLER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8787/healthz >/dev/null; then
+              break
+            fi
+            if ! kill -0 "$WRANGLER_PID" 2>/dev/null; then
+              cat /tmp/wrangler.log
+              exit 1
+            fi
+            sleep 2
+          done
+          node scripts/worker-smoke-test.mjs
+      - name: Upload generated package lock for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-package-lock
+          path: package-lock.json
+          if-no-files-found: error

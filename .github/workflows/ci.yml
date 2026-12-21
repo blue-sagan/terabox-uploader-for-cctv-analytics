@@ -14,9 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm install --package-lock-only --ignore-scripts
-      - run: npm ci --ignore-scripts
+      - run: npm install --package-lock-only --ignore-scripts --no-audit
+      - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run check
@@ -41,9 +40,9 @@ jobs:
           done
           node scripts/worker-smoke-test.mjs
       - name: Upload generated package lock for review
-        if: always()
+        if: always() && hashFiles('package-lock.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: generated-package-lock
           path: package-lock.json
-          if-no-files-found: error
+          if-no-files-found: ignore

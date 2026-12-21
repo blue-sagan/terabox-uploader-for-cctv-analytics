@@ -107,7 +107,10 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
   };
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
-    if (String(url).includes('/openapi/api/list')) {\n      return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/app/evidence/a@gmail.com' }] });\n    }\n    if (String(url).includes('/openapi/api/precreate')) {
+    if (String(url).includes('/openapi/api/list')) {
+      return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/app/evidence/a@gmail.com' }] });
+    }
+    if (String(url).includes('/openapi/api/precreate')) {
       return response({ errno: 0, uploadid: 'upload-123', block_list: [0], return_type: 1 });
     }
     if (String(url).includes('/rest/2.0/pcs/superfile2')) {

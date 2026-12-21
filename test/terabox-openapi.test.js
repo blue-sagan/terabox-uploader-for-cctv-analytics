@@ -108,7 +108,15 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
   const fetchImpl = async (url, options) => {
     calls.push({ url: String(url), options });
     if (String(url).includes('/openapi/api/list')) {
-      return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/app/evidence/a@gmail.com' }] });
+      const dir = new URL(String(url)).searchParams.get('dir');
+      if (dir === '/app/evidence') {
+        return response({ errno: 0, info: [{ server_filename: 'a@gmail.com', isdir: 1, path: '/app/evidence/a@gmail.com' }] });
+      }
+      return response({ errno: 0, info: [{
+        server_filename: 'clip.mp4', isdir: 0,
+        path: '/app/evidence/a@gmail.com/clip.mp4',
+        fs_id: 987654321, size: content.length, md5: md5(content),
+      }] });
     }
     if (String(url).includes('/openapi/api/precreate')) {
       return response({ errno: 0, uploadid: 'upload-123', block_list: [0], return_type: 1 });
@@ -137,9 +145,10 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
   });
   assert.equal(result.size, content.length);
   assert.equal(result.fsId, '987654321');
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.match(calls[1].url, /access_tokens=owner-access/);
   const createForm = calls[3].options.body;
+  assert.match(calls[4].url, /openapi\/api\/list/);
   assert.equal(createForm.get('rtype'), '0');
   assert.equal(createForm.get('path'), '/app/evidence/a@gmail.com/clip.mp4');
 });

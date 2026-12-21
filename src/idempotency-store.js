@@ -29,6 +29,17 @@ export class MemoryIdempotencyStore {
     return { status: 'owner', ownerToken };
   }
 
+  async renew(key, ownerToken, now = Date.now()) {
+    const record = this.records.get(key);
+    if (!record || record.status !== 'pending' || record.ownerToken !== ownerToken) {
+      throw new Error('In-memory idempotency reservation was lost before renewal');
+    }
+    this.records.set(key, {
+      ...record, leaseUntil: now + this.leaseMs,
+      expiresAt: Math.max(record.expiresAt, now + this.ttlMs),
+    });
+  }
+
   async complete(key, archiveRef, now = Date.now(), ownerToken) {
     const record = this.records.get(key);
     if (!record || record.status !== 'pending' || record.ownerToken !== ownerToken) {

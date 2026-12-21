@@ -14,7 +14,7 @@ test('persists TeraBox tokens encrypted and reads them after store recreation', 
     const first = new EncryptedTokenStore({ filePath, encryptionKey: key });
     const record = {
       accessToken: 'secret-access-token', refreshToken: 'secret-refresh-token',
-      expiresAt: 1700000000000, apiDomain: 'www.terabox.com',
+      expiresAt: 1700000000000, refreshExpiresAt: 1702500000000, domainsFetchedAt: 1699999000000, apiDomain: 'www.terabox.com',
       uploadDomain: 'c-jp.terabox.com', userId: 'owner-123',
     };
     await first.set(record);
@@ -34,7 +34,7 @@ test('rejects a wrong encryption key without exposing stored token data', async 
   try {
     await new EncryptedTokenStore({ filePath, encryptionKey: key }).set({
       accessToken: 'private-value', refreshToken: 'private-refresh',
-      expiresAt: 1000, apiDomain: 'www.terabox.com',
+      expiresAt: 1000, refreshExpiresAt: 3000000000, domainsFetchedAt: 1000, apiDomain: 'www.terabox.com',
       uploadDomain: 'c-jp.terabox.com', userId: 'owner-123',
     });
     const wrong = new EncryptedTokenStore({

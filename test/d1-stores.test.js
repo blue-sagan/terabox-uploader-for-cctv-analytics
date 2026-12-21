@@ -11,7 +11,9 @@ import {
 async function createD1() {
   const database = new DatabaseSync(':memory:');
   const schema = await readFile(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8');
+  const leaseMigration = await readFile(new URL('../migrations/0002_idempotency_lease_owner.sql', import.meta.url), 'utf8');
   database.exec(schema);
+  database.exec(leaseMigration);
   return {
     database,
     prepare(sql) {
@@ -69,9 +71,10 @@ test('D1 idempotency store atomically reserves, completes and replays an archive
   const store = new D1IdempotencyStore({ db, leaseMs: 1000, ttlMs: 10000 });
   const key = 'google-subject:key-000000000001';
   const input = { sha256: 'a'.repeat(64), objectName: 'clip.mp4' };
-  assert.equal((await store.reserve(key, input, 1000)).status, 'owner');
+  const reservation = await store.reserve(key, input, 1000);
+  assert.equal(reservation.status, 'owner');
   assert.equal((await store.reserve(key, input, 1001)).status, 'pending');
-  await store.complete(key, 'terabox-fsid:123', 1002);
+  await store.complete(key, 'terabox-fsid:123', 1002, reservation.ownerToken);
   const replay = await store.reserve(key, input, 1003);
   assert.deepEqual(replay, { status: 'completed', archiveRef: 'terabox-fsid:123' });
   assert.equal((await store.reserve(key, { ...input, sha256: 'b'.repeat(64) }, 1004)).status, 'conflict');

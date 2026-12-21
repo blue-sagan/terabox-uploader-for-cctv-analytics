@@ -15,7 +15,7 @@ A private, owner-controlled TeraBox archive gateway for Melyqra Guard CCTV evide
 
 ## Cloudflare resources
 
-A dedicated D1 database named `terabox-evidence-gateway` has been created in the MELYQRA Cloudflare account, in APAC, with read replication disabled. Migration `migrations/0001_initial.sql` has been applied to it. The database is bound as `DB` in `wrangler.toml`.
+A dedicated D1 database named `terabox-evidence-gateway` has been created in the MELYQRA Cloudflare account, in APAC, with read replication disabled. Migrations `0001_initial.sql` and `0002_idempotency_lease_owner.sql` are applied and recorded in `d1_migrations`. The database is bound as `DB` in `wrangler.toml`.
 
 The Worker is configured but **has not been deployed**. This respects the manual-deployment requirement.
 
@@ -75,7 +75,7 @@ npx.cmd wrangler d1 migrations apply terabox-evidence-gateway --remote
 npx.cmd wrangler deploy
 ```
 
-The CI workflow runs clean install, `npm audit --omit=dev`, the full Node test suite and syntax checks. Tests use controlled TeraBox API fixtures; they do not prove a live TeraBox account connection.
+The CI workflow is configured for a clean install, a full dependency audit (`npm audit --audit-level=high`), the Node test suite, syntax checks and a local Wrangler Worker HTTP smoke test. A separate local demo suite was run against the gateway modules; mocked TeraBox fixtures do not prove a live TeraBox account connection.
 
 ## Remaining external/production gates
 

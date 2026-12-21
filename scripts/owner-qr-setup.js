@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import qr from 'qrcode-terminal';
 import TeraBoxApp from 'terabox-api';
@@ -42,7 +44,7 @@ async function loginByQr() {
       body: qrRequestBody(app).str(),
     },
   );
-  if (Number(request?.code) !== 0 || !request.data?.uuid || !Number.isFinite(Number(request.data.seq))) {
+  if (!request?.data?.uuid || !Number.isFinite(Number(request.data.seq))) {
     throw new Error('TeraBox QR login could not be initialized');
   }
 

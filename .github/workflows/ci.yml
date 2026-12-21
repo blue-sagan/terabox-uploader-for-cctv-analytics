@@ -24,6 +24,7 @@ jobs:
           GOOGLE_OAUTH_CLIENT_ID: ci-demo-client-id
           TERABOX_NDUS: ci-demo-owner-session-cookie-value
           ARCHIVE_SERVICE_TOKEN: ci-demo-internal-token-that-is-long-enough-123456
+          TERABOX_CONTAINER_URL: https://archive.example.invalid
           SMOKE_BASE_URL: http://127.0.0.1:8787
         run: |
           set -euo pipefail

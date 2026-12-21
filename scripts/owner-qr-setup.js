@@ -137,6 +137,8 @@ async function main() {
     putWorkerSecret('ARCHIVE_SERVICE_TOKEN', internalToken);
     putWorkerSecret('TERABOX_NDUS', ndus);
     stdout.write('Owner TeraBox session and internal service secret were uploaded to Cloudflare Worker secrets.\n');
+    stdout.write('Copy this token directly into the Oracle Container Instance ARCHIVE_SERVICE_TOKEN setting; do not save or share it:\n');
+    stdout.write(internalToken + '\n');
     stdout.write('Account label: ' + String(displayName).replace(/[\r\n\u0000-\u001f]/g, '').slice(0, 80) + '\n');
     stdout.write('The session cookie was not printed, saved to disk, or sent to this chat.\n');
   } finally {

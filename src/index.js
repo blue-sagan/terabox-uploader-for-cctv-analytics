@@ -46,9 +46,10 @@ if (configured.length === teraboxNames.length) {
     appRoot: process.env.TERABOX_APP_ROOT,
   });
   archiveAdapter = {
-    put: ({ identity, objectName, content }) => teraboxClient.putEvidence({
-      identity, objectName, content,
-    }),
+    put: async ({ identity, objectName, content }) => {
+      const result = await teraboxClient.putEvidence({ identity, objectName, content });
+      return `terabox-fsid:${result.fsId}`;
+    },
   };
 }
 

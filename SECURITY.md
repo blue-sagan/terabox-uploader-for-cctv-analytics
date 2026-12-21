@@ -1,29 +1,27 @@
 # Security policy
 
-## Secrets
+## TeraBox authentication
 
-Never commit TeraBox application credentials, access/refresh tokens, NDUS cookies, passwords, browser cookies, Google tokens, R2 credentials, owner admin tokens or encryption keys. Never print secrets or include them in API responses. Use Cloudflare Worker secrets or an owner-only secret manager. Rotate any exposed credential immediately.
+The runtime uses the upstream `terabox-api` NDUS-cookie integration, not TeraBox Open Platform OAuth. The owner NDUS cookie is equivalent to an account password and must be stored only as a Cloudflare Worker secret. It is passed to the private Cloudflare Container at startup and must never appear in source control, logs, API responses, customer devices, or support tickets.
 
-## TeraBox integration
-
-The runtime uses the official Open Platform OAuth flow and documented non-destructive upload APIs. The upstream NDUS-cookie CLI is preserved only for review and is not installed or executed. The adapter rejects non-TeraBox API domains, disables redirects, avoids overwrite operations and never returns raw TeraBox URLs. Do not add scraping, authentication bypass, recycle-bin purge or destructive sync functionality.
+Do not implement password capture, customer-cookie collection, authentication bypass, cookie extraction from browsers, or session sharing. The owner must deliberately provide their own session cookie through Cloudflare's secret-management interface and rotate it when expired or exposed.
 
 ## Tenant isolation
 
-Tenant authorization derives from the verified Google subject. A verified Gmail address is only a folder label. Never accept a folder path, owner account selector or arbitrary remote URL from a customer request.
+Verify Google ID tokens server-side. Use immutable Google `sub` for tenant identity and verified Gmail only as a folder label. Never accept customer-provided TeraBox account identifiers, remote paths, or destination URLs.
 
-## Owner controls
+## Container boundary
 
-OAuth exchange and connection-status routes require a separate high-entropy owner admin token. The browser setup page uses an HTTP Basic challenge and validates the exact TeraBox message origin and iframe source before sending the one-time authorization code to the server. The admin token is handled by the browser's HTTP authentication mechanism and is never embedded in page JavaScript. Use HTTPS and keep the Worker behind a private authenticated service channel; do not send the owner token to customers or staff clients.
+The Worker-to-Container call uses a high-entropy internal service token. The container is not exposed as a public route; it accepts only the internal token and validates the evidence SHA-256 before calling TeraBox. Keep the Container's outbound network access limited to what the TeraBox library requires where Cloudflare supports egress controls.
 
-## Durable state
+## Evidence integrity and retention
 
-Owner tokens are AES-256-GCM encrypted before D1 persistence. The D1 token refresh lease serializes refresh-token rotation across Worker isolates. Idempotency reservations use conditional SQL updates and expiring leases. Audit rows contain only event metadata and omit Gmail folder paths, evidence content and raw TeraBox URLs.
+Uploads are non-destructive. Never enable the upstream sync/delete module for CCTV archives. Reject path traversal and filename collisions. Verify the remote file's size and MD5 before recording success. Keep evidence until an explicit retention/legal-hold policy authorizes deletion.
 
-## Evidence retention and delivery
+## Delivery and approvals
 
-Keep original archive evidence until an explicit retention/legal-hold policy authorizes deletion. Customer downloads must use a Melyqra-controlled authenticated, expiring and revocable delivery gateway. Never send raw TeraBox URLs or credentials to customers. WhatsApp is a notification channel; evidence approvals must come from authenticated staff.
+Never expose raw TeraBox URLs or the owner cookie. Customer delivery must use a Melyqra-controlled, authenticated, expiring and revocable link. WhatsApp is a notification channel only; evidence release requires authenticated staff approval and an audit record.
 
 ## Reporting
 
-Report security issues privately to the Melyqra Guard maintainers. Do not publish credentials, customer footage, or exploitable details in public issues.
+Report vulnerabilities privately to the Melyqra Guard maintainers. Do not publish credentials, customer footage, or exploitable details in public issues.

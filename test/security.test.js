@@ -25,7 +25,7 @@ test('derives a tenant path from immutable Google subject, never caller path', (
 });
 
 test('delivery tokens are stored as hashes and expire deterministically', () => {
-  const token = 'unguessable-demo-token';
+  const token = 'unguessable-demo-token-with-at-least-32-chars';
   const hash = hashDeliveryToken(token);
   assert.notEqual(hash, token);
   assert.equal(isTokenActive({ tokenHash: hash, expiresAt: 2000, revokedAt: null }, token, 1000), true);

@@ -199,3 +199,27 @@ test('owner-only TeraBox OAuth exchange never returns token material', async () 
     assert.equal(exchanged, 'one-time-code');
   });
 });
+
+test('owner OAuth setup page requires Basic auth and validates TeraBox message origin', async () => {
+  const ownerAdminToken = 'owner-admin-token-that-is-long-enough-123456';
+  await withServer({
+    verifyIdentity: async () => ({}),
+    archiveAdapter: null,
+    ownerAdminToken,
+    teraboxClient: { clientId: 'registered-app-client-id' },
+  }, async base => {
+    const denied = await fetch(base + '/owner/terabox/connect');
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get('www-authenticate'), /Basic realm=/);
+    const credentials = Buffer.from('owner:' + ownerAdminToken).toString('base64');
+    const page = await fetch(base + '/owner/terabox/connect', {
+      headers: { authorization: 'Basic ' + credentials },
+    });
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.match(html, /https:\/\/www\.terabox\.com\/wap\/outside\/login/);
+    assert.match(html, /event\.origin !== 'https:\/\/www\.terabox\.com'/);
+    assert.equal(html.includes(ownerAdminToken), false);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+  });
+});

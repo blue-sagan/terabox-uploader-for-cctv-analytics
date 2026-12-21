@@ -64,7 +64,7 @@ function decryptRecord(envelopeText, key) {
 }
 
 export class D1EncryptedTokenStore {
-  constructor({ db, encryptionKey, lockTimeoutMs = 10000, leaseMs = 30000 }) {
+  constructor({ db, encryptionKey, lockTimeoutMs = 10000, leaseMs = 90000 }) {
     if (!db || typeof db.prepare !== 'function') throw new Error('A D1 database binding is required');
     this.db = db;
     this.key = decodeKey(encryptionKey);

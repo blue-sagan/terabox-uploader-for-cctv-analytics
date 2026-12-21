@@ -2,7 +2,7 @@
 
 ## Secrets
 
-Never commit TeraBox application credentials, access/refresh tokens, NDUS cookies, passwords, browser cookies, Google tokens, R2 credentials, owner admin tokens or encryption keys. Never print secrets or include them in API responses. Use an owner-only secret manager/runtime environment and rotate any exposed credential immediately.
+Never commit TeraBox application credentials, access/refresh tokens, NDUS cookies, passwords, browser cookies, Google tokens, R2 credentials, owner admin tokens or encryption keys. Never print secrets or include them in API responses. Use Cloudflare Worker secrets or an owner-only secret manager. Rotate any exposed credential immediately.
 
 ## TeraBox integration
 
@@ -14,7 +14,11 @@ Tenant authorization derives from the verified Google subject. A verified Gmail 
 
 ## Owner controls
 
-OAuth exchange and connection-status routes require a separate high-entropy owner admin token. Keep the service bound to loopback and expose it only through a private authenticated service channel. Do not send the owner token to customer browsers or staff clients.
+OAuth exchange and connection-status routes require a separate high-entropy owner admin token. The browser setup page uses an HTTP Basic challenge and validates the exact TeraBox message origin and iframe source before sending the one-time authorization code to the server. The admin token is handled by the browser's HTTP authentication mechanism and is never embedded in page JavaScript. Use HTTPS and keep the Worker behind a private authenticated service channel; do not send the owner token to customers or staff clients.
+
+## Durable state
+
+Owner tokens are AES-256-GCM encrypted before D1 persistence. The D1 token refresh lease serializes refresh-token rotation across Worker isolates. Idempotency reservations use conditional SQL updates and expiring leases. Audit rows contain only event metadata and omit Gmail folder paths, evidence content and raw TeraBox URLs.
 
 ## Evidence retention and delivery
 

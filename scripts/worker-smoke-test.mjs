@@ -6,8 +6,11 @@ test('Cloudflare Worker runtime responds securely over HTTP', {
 }, async () => {
   const base = process.env.SMOKE_BASE_URL.replace(/\/$/, '');
   const health = await fetch(base + '/healthz', { signal: AbortSignal.timeout(5000) });
-  assert.equal(health.status, 200, 'Worker health endpoint should be available');
-  assert.deepEqual(await health.json(), {
+  const healthText = await health.text();
+  let healthBody;
+  try { healthBody = JSON.parse(healthText); } catch { healthBody = healthText; }
+  assert.equal(health.status, 200, `Worker health endpoint should be available; received ${health.status}: ${healthText}`);
+  assert.deepEqual(healthBody, {
     ok: true,
     service: 'melyqra-terabox-gateway',
   });

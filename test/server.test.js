@@ -159,4 +159,39 @@ test('concurrent retries with one idempotency key produce one archive write', as
     assert.deepEqual([first.status, second.status].sort(), [200, 201]);
     assert.equal(uploads, 1);
   });
+
+test('owner-only TeraBox OAuth exchange never returns token material', async () => {
+  let exchanged = null;
+  const teraboxClient = {
+    exchangeAuthorizationCode: async code => {
+      exchanged = code;
+      return { connected: true, userId: 'owner-1', apiDomain: 'www.terabox.com' };
+    },
+    connectionStatus: async () => ({ connected: true, userId: 'owner-1' }),
+  };
+  await withServer({
+    verifyIdentity: async () => ({}),
+    archiveAdapter: null,
+    ownerAdminToken: 'owner-admin-token-that-is-long-enough-123456',
+    teraboxClient,
+  }, async base => {
+    const denied = await fetch(base + '/v1/owner/terabox/exchange', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'one-time-code' }),
+    });
+    assert.equal(denied.status, 401);
+    const response = await fetch(base + '/v1/owner/terabox/exchange', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer owner-admin-token-that-is-long-enough-123456',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ code: 'one-time-code' }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { connected: true, userId: 'owner-1', apiDomain: 'www.terabox.com' });
+    assert.equal(exchanged, 'one-time-code');
+  });
+});
 });

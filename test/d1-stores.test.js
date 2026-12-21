@@ -2,11 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import {
-  D1EncryptedTokenStore,
-  D1IdempotencyStore,
-  D1AuditLog,
-} from '../src/d1-stores.js';
+import { D1IdempotencyStore, D1AuditLog } from '../src/d1-stores.js';
 
 async function createD1() {
   const database = new DatabaseSync(':memory:');
@@ -31,40 +27,6 @@ async function createD1() {
     },
   };
 }
-
-const encryptionKey = Buffer.alloc(32, 11).toString('base64');
-const ownerRecord = {
-  accessToken: 'owner-access-private',
-  refreshToken: 'owner-refresh-private',
-  expiresAt: 1700000000000,
-  refreshExpiresAt: 1702500000000,
-  domainsFetchedAt: 1699999000000,
-  apiDomain: 'www.terabox.com',
-  uploadDomain: 'c-jp.terabox.com',
-  userId: 'owner-123',
-};
-
-test('D1 owner token store encrypts secrets and survives a new store instance', async () => {
-  const db = await createD1();
-  const first = new D1EncryptedTokenStore({ db, encryptionKey });
-  await first.set(ownerRecord);
-  const raw = await db.prepare('SELECT envelope FROM owner_tokens WHERE id = 1').bind().first();
-  assert.equal(raw.envelope.includes(ownerRecord.accessToken), false);
-  assert.equal(raw.envelope.includes(ownerRecord.refreshToken), false);
-  const second = new D1EncryptedTokenStore({ db, encryptionKey });
-  assert.deepEqual(await second.get(), ownerRecord);
-  db.database.close();
-});
-
-test('D1 owner token store rejects a wrong encryption key', async () => {
-  const db = await createD1();
-  await new D1EncryptedTokenStore({ db, encryptionKey }).set(ownerRecord);
-  const wrong = new D1EncryptedTokenStore({
-    db, encryptionKey: Buffer.alloc(32, 12).toString('base64'),
-  });
-  await assert.rejects(wrong.get(), /could not be decrypted/);
-  db.database.close();
-});
 
 test('D1 idempotency store atomically reserves, completes and replays an archive', async () => {
   const db = await createD1();

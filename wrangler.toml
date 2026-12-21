@@ -16,7 +16,6 @@ migrations_dir = "migrations"
 [[containers]]
 class_name = "TeraBoxArchiveContainer"
 scheduling_policy = "durable_object"
-instances = 1
 
 [containers.images.base]
 dockerfile = "./Dockerfile"
@@ -24,10 +23,6 @@ dockerfile = "./Dockerfile"
 [[durable_objects.bindings]]
 name = "TERABOX_CONTAINER"
 class_name = "TeraBoxArchiveContainer"
-
-[exports.TeraBoxArchiveContainer]
-type = "durable-object"
-storage = "sqlite"
 
 [[migrations]]
 tag = "v1"

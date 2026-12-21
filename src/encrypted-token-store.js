@@ -67,13 +67,7 @@ export class EncryptedTokenStore {
   }
 
   async set(record) {
-    if (!record || typeof record.accessToken !== 'string' ||
-        typeof record.refreshToken !== 'string' || typeof record.userId !== 'string' ||
-        !Number.isFinite(record.expiresAt) ||
-        !/^(?:[a-z0-9-]+\.)*terabox\.com$/.test(record.apiDomain) ||
-        !/^(?:[a-z0-9-]+\.)*terabox\.com$/.test(record.uploadDomain)) {
-      throw new Error('Refusing to persist an invalid TeraBox owner token record');
-    }
+    validateRecord(record);
     const iv = randomBytes(12);
     const cipher = createCipheriv(ALGORITHM, this.key, iv);
     const ciphertext = Buffer.concat([

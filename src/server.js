@@ -253,10 +253,10 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
             sha256,
             at: new Date(now()).toISOString(),
           });
-          await idempotency.complete(idempotencyKey, archiveRef, now());
+          await idempotency.complete(idempotencyKey, archiveRef, now(), reservation.ownerToken);
           return archiveRef;
         } catch (error) {
-          await idempotency.release(idempotencyKey).catch(() => {});
+          await idempotency.release(idempotencyKey, reservation.ownerToken).catch(() => {});
           throw error;
         }
       })();

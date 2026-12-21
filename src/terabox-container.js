@@ -45,7 +45,7 @@ export function createTeraBoxContainerServer({
         return send(res, 401, { error: 'unauthorized' });
       }
       const ndus = req.headers['x-melyqra-terabox-session'];
-      if (typeof ndus !== 'string' || ndus.length < 16 || ndus.length > 8192 || /[\\r\\n]/.test(ndus)) {
+      if (typeof ndus !== 'string' || ndus.length < 16 || ndus.length > 8192 || /[\r\n]/.test(ndus)) {
         return send(res, 400, { error: 'owner_session_required' });
       }
       const body = await readJson(req);

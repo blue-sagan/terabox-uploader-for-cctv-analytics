@@ -191,7 +191,11 @@ test('owner-only TeraBox OAuth exchange never returns token material', async () 
       body: JSON.stringify({ code: 'one-time-code' }),
     });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { connected: true, userId: 'owner-1', apiDomain: 'www.terabox.com' });
+    const result = await response.json();
+    assert.equal(result.connected, true);
+    assert.equal(result.userId, 'owner-1');
+    assert.equal(result.apiDomain, 'www.terabox.com');
+    assert.equal(typeof result.requestId, 'string');
     assert.equal(exchanged, 'one-time-code');
   });
 });

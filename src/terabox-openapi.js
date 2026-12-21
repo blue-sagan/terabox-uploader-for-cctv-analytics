@@ -208,7 +208,15 @@ export class TeraBoxOpenPlatform {
         throw new Error('TeraBox owner account is not connected');
       }
       if (record.expiresAt > this.now() + 120000) return record;
-      return this.refreshTokens(record);
+      const refreshIfNeeded = async () => {
+        const latest = await this.tokenStore.get();
+        if (!latest) throw new Error('TeraBox owner account is not connected');
+        if (latest.expiresAt > this.now() + 120000) return latest;
+        return this.refreshTokens(latest);
+      };
+      return typeof this.tokenStore.withLock === 'function'
+        ? this.tokenStore.withLock(refreshIfNeeded)
+        : refreshIfNeeded();
     };
     this.refreshInFlight = run();
     try { return await this.refreshInFlight; }

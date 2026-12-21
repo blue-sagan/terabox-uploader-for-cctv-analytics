@@ -114,9 +114,10 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
       return response({ errno: 0, uploadid: 'upload-123', block_list: [0], return_type: 1 });
     }
     if (String(url).includes('/rest/2.0/pcs/superfile2')) {
+      const uploadUrl = new URL(String(url));
       const form = options.body;
-      assert.equal(form.get('partseq'), '0');
-      assert.equal(form.get('method'), 'upload');
+      assert.equal(uploadUrl.searchParams.get('partseq'), '0');
+      assert.equal(uploadUrl.searchParams.get('method'), 'upload');
       assert.equal(form.get('file').size, content.length);
       return response({ errno: 0, md5: md5(content), partseq: 0 });
     }
@@ -136,9 +137,9 @@ test('uploads with documented precreate, ordered chunk, and no-overwrite create 
   });
   assert.equal(result.size, content.length);
   assert.equal(result.fsId, '987654321');
-  assert.equal(calls.length, 3);
-  assert.match(calls[0].url, /access_tokens=owner-access/);
-  const createForm = calls[2].options.body;
+  assert.equal(calls.length, 4);
+  assert.match(calls[1].url, /access_tokens=owner-access/);
+  const createForm = calls[3].options.body;
   assert.equal(createForm.get('rtype'), '0');
   assert.equal(createForm.get('path'), '/app/evidence/a@gmail.com/clip.mp4');
 });

@@ -259,7 +259,8 @@ export class TeraBoxOpenPlatform {
   }
 
   async putEvidence({ identity, objectName, content }) {
-    if (!this.appRoot) throw new Error('TeraBox application root is not configured');\n    const folderPath = tenantArchivePath(this.appRoot, identity);
+    if (!this.appRoot) throw new Error('TeraBox application root is not configured');
+    const folderPath = tenantArchivePath(this.appRoot, identity);
     if (typeof objectName !== 'string' || objectName.length < 1 || objectName.length > 180 ||
         !/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(objectName) ||
         objectName === '.' || objectName === '..' || objectName.endsWith('.') || objectName.endsWith(' ')) {

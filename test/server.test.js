@@ -134,6 +134,7 @@ test('fails closed when no TeraBox adapter is configured', async () => {
     assert.equal(response.status, 503);
     assert.equal((await response.json()).error, 'archive_adapter_unavailable');
   });
+});
 
 test('concurrent retries with one idempotency key produce one archive write', async () => {
   let uploads = 0;

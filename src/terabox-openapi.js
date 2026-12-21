@@ -38,13 +38,20 @@ function form(fields) {
   return data;
 }
 
-async function parseResponse(response, operation) {
+async function parseResponse(response, operation, { allowMissingErrno = false } = {}) {
   if (!response.ok) throw new Error(`TeraBox ${operation} request failed (HTTP ${response.status})`);
+  const declaredLength = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+    throw new Error(`TeraBox ${operation} response was too large`);
+  }
   const text = await response.text();
   if (text.length > MAX_RESPONSE_BYTES) throw new Error(`TeraBox ${operation} response was too large`);
   let body;
   try { body = JSON.parse(text); } catch { throw new Error(`TeraBox ${operation} returned invalid JSON`); }
-  if (!body || typeof body !== 'object' || Number(body.errno) !== 0) {
+  const hasErrno = body && typeof body === 'object' &&
+    Object.prototype.hasOwnProperty.call(body, 'errno');
+  const validStatus = hasErrno ? Number(body.errno) === 0 : allowMissingErrno;
+  if (!body || typeof body !== 'object' || !validStatus) {
     const code = Number.isFinite(Number(body?.errno)) ? Number(body.errno) : 'unknown';
     throw new Error(`TeraBox ${operation} failed (provider code ${code})`);
   }
@@ -332,7 +339,7 @@ export class TeraBoxOpenPlatform {
       const response = await this.fetchImpl(uploadUrl, {
         method: 'POST', body, signal: AbortSignal.timeout(60000), redirect: 'error',
       });
-      const uploaded = await parseResponse(response, 'multipart upload');
+      const uploaded = await parseResponse(response, 'multipart upload', { allowMissingErrno: true });
       if (Number(uploaded.partseq) !== partseq || uploaded.md5?.toLowerCase() !== blockList[partseq]) {
         throw new Error('TeraBox multipart checksum verification failed');
       }

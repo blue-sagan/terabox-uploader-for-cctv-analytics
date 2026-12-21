@@ -7,6 +7,17 @@ import {
 import { dirname, resolve } from 'node:path';
 
 const VERSION = 1;
+
+function validateRecord(record) {
+  if (!record || typeof record.accessToken !== 'string' ||
+      typeof record.refreshToken !== 'string' || typeof record.userId !== 'string' ||
+      !Number.isFinite(record.expiresAt) || !Number.isFinite(record.refreshExpiresAt) ||
+      !Number.isFinite(record.domainsFetchedAt) ||
+      !/^(?:[a-z0-9-]+\\.)*terabox\\.com$/.test(record.apiDomain) ||
+      !/^(?:[a-z0-9-]+\\.)*terabox\\.com$/.test(record.uploadDomain)) {
+    throw new Error('Refusing to persist an invalid TeraBox owner token record');
+  }
+}
 const ALGORITHM = 'aes-256-gcm';
 
 function decodeKey(value) {
@@ -47,7 +58,9 @@ export class EncryptedTokenStore {
         decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
         decipher.final(),
       ]);
-      return JSON.parse(clear.toString('utf8'));
+      const record = JSON.parse(clear.toString('utf8'));
+      validateRecord(record);
+      return record;
     } catch {
       throw new Error('Encrypted TeraBox token store could not be decrypted');
     }

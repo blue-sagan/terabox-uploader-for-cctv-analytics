@@ -13,8 +13,8 @@ function validateRecord(record) {
       typeof record.refreshToken !== 'string' || typeof record.userId !== 'string' ||
       !Number.isFinite(record.expiresAt) || !Number.isFinite(record.refreshExpiresAt) ||
       !Number.isFinite(record.domainsFetchedAt) ||
-      !/^(?:[a-z0-9-]+\\.)*terabox\.com$/.test(record.apiDomain) ||
-      !/^(?:[a-z0-9-]+\\.)*terabox\.com$/.test(record.uploadDomain)) {
+      !/^(?:[a-z0-9-]+\.)*terabox\.com$/.test(record.apiDomain) ||
+      !/^(?:[a-z0-9-]+\.)*terabox\.com$/.test(record.uploadDomain)) {
     throw new Error('Refusing to persist an invalid TeraBox owner token record');
   }
 }

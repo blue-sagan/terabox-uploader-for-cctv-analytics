@@ -223,3 +223,50 @@ test('owner OAuth setup page requires Basic auth and validates TeraBox message o
     assert.equal(page.headers.get('cache-control'), 'no-store');
   });
 });
+
+
+test('rejects a verified non-Gmail identity before writing evidence', async () => {
+  let uploads = 0;
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'person@example.com', email_verified: true }),
+    archiveAdapter: { put: async () => { uploads++; return 'opaque-ref'; } },
+  }, async base => {
+    const response = await fetch(base + '/v1/archive', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'non-gmail-demo-0001' },
+      body: JSON.stringify(payload('clip')),
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, 'identity_not_eligible');
+    assert.equal(uploads, 0);
+  });
+});
+
+test('renews the archive lease while a slow upload is in progress', async () => {
+  let renewals = 0;
+  let completed = false;
+  const idempotencyStore = {
+    reserve: async () => ({ status: 'owner', ownerToken: 'owner-token-1234567890' }),
+    renew: async () => { renewals++; },
+    complete: async () => { completed = true; },
+    release: async () => {},
+  };
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: { put: async () => {
+      await new Promise(resolve => setTimeout(resolve, 35));
+      return 'opaque-slow-upload';
+    } },
+    idempotencyStore,
+    leaseHeartbeatMs: 5,
+  }, async base => {
+    const response = await fetch(base + '/v1/archive', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'slow-upload-demo-0001' },
+      body: JSON.stringify(payload('slow-clip')),
+    });
+    assert.equal(response.status, 201);
+    assert.ok(renewals >= 1);
+    assert.equal(completed, true);
+  });
+});

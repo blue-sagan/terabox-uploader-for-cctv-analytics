@@ -38,14 +38,43 @@ function form(fields) {
   return data;
 }
 
+async function readBoundedResponseText(response, operation) {
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) {
+      throw new Error(`TeraBox ${operation} response was too large`);
+    }
+    return text;
+  }
+  const chunks = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`TeraBox ${operation} response was too large`);
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function parseResponse(response, operation, { allowMissingErrno = false } = {}) {
   if (!response.ok) throw new Error(`TeraBox ${operation} request failed (HTTP ${response.status})`);
   const declaredLength = Number(response.headers?.get?.('content-length'));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
     throw new Error(`TeraBox ${operation} response was too large`);
   }
-  const text = await response.text();
-  if (text.length > MAX_RESPONSE_BYTES) throw new Error(`TeraBox ${operation} response was too large`);
+  const text = await readBoundedResponseText(response, operation);
   let body;
   try { body = JSON.parse(text); } catch { throw new Error(`TeraBox ${operation} returned invalid JSON`); }
   const hasErrno = body && typeof body === 'object' &&

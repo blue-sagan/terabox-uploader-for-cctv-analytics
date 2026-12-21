@@ -166,7 +166,9 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
       try { identity = await verifyIdentity(auth.slice(7)); }
       catch { return send(res, 401, { error: 'unauthorized', requestId }); }
 
-      const tenantPath = tenantEvidencePath(identity);
+      let tenantPath;
+      try { tenantPath = tenantEvidencePath(identity); }
+      catch { return send(res, 403, { error: 'identity_not_eligible', requestId }); }
       const body = await readJson(req);
       const objectName = safeObjectName(body.objectName);
       if (typeof body.contentBase64 !== 'string' ||
@@ -230,6 +232,20 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
       }
 
       const pendingEntry = { sha256, objectName, promise: null };
+      let heartbeatTimer = null;
+      let heartbeatError = null;
+      const scheduleLeaseRenewal = () => {
+        if (typeof idempotency.renew !== 'function') return;
+        heartbeatTimer = setTimeout(async () => {
+          try {
+            await idempotency.renew(idempotencyKey, reservation.ownerToken, now());
+            scheduleLeaseRenewal();
+          } catch (error) {
+            heartbeatError = error;
+          }
+        }, 20000);
+      };
+      scheduleLeaseRenewal();
       pendingEntry.promise = (async () => {
         try {
           const archiveRef = await archiveAdapter.put({
@@ -240,6 +256,7 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
             content,
             sha256,
           });
+          if (heartbeatError) throw heartbeatError;
           if (!archiveRef || typeof archiveRef !== 'string' || archiveRef.length > 512 ||
               /https?:\/\//i.test(archiveRef)) {
             throw new Error('Archive adapter returned an invalid private reference');
@@ -258,6 +275,8 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
         } catch (error) {
           await idempotency.release(idempotencyKey, reservation.ownerToken).catch(() => {});
           throw error;
+        } finally {
+          if (heartbeatTimer) clearTimeout(heartbeatTimer);
         }
       })();
       inFlight.set(idempotencyKey, pendingEntry);

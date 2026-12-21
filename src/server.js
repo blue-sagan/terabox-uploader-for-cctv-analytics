@@ -1,5 +1,5 @@
 import { createServer as nodeCreateServer } from 'node:http';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { tenantEvidencePath, safeObjectName } from './security.js';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
@@ -38,7 +38,7 @@ function pruneIdempotency(store, now) {
   }
 }
 
-export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now }) {
+export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now, ownerAdminToken, teraboxClient }) {
   if (typeof verifyIdentity !== 'function') throw new Error('Identity verifier is required');
   const idempotency = new Map();
   const inFlight = new Map();
@@ -46,6 +46,31 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
   return nodeCreateServer(async (req, res) => {
     const requestId = randomUUID();
     try {
+      if ((req.method === 'POST' && req.url === '/v1/owner/terabox/exchange') ||
+          (req.method === 'GET' && req.url === '/v1/owner/terabox/status')) {
+        if (!ownerAdminToken || ownerAdminToken.length < 32 || !teraboxClient) {
+          return send(res, 404, { error: 'not_found', requestId });
+        }
+        const supplied = req.headers.authorization?.startsWith('Bearer ')
+          ? req.headers.authorization.slice(7) : '';
+        const expectedHash = createHash('sha256').update(ownerAdminToken).digest();
+        const suppliedHash = createHash('sha256').update(supplied).digest();
+        if (!supplied || !timingSafeEqual(expectedHash, suppliedHash)) {
+          return send(res, 401, { error: 'unauthorized', requestId });
+        }
+        if (req.method === 'GET') {
+          const status = await teraboxClient.connectionStatus();
+          return send(res, 200, { requestId, ...status });
+        }
+        const body = await readJson(req);
+        const result = await teraboxClient.exchangeAuthorizationCode(body.code);
+        return send(res, 200, {
+          requestId,
+          connected: result.connected === true,
+          userId: result.userId,
+          apiDomain: result.apiDomain,
+        });
+      }
       if (req.method === 'GET' && req.url === '/healthz') {
         return send(res, 200, { ok: true, service: 'melyqra-terabox-gateway' });
       }
@@ -107,6 +132,7 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
       pendingEntry.promise = (async () => {
         const archiveRef = await archiveAdapter.put({
           tenantSubject: identity.sub,
+          identity,
           tenantPath,
           objectName,
           content,

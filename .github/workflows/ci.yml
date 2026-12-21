@@ -28,9 +28,17 @@ jobs:
           ./node_modules/.bin/wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
           WRANGLER_PID=$!
           trap 'kill "$WRANGLER_PID" 2>/dev/null || true' EXIT
+          READY=false
           for attempt in $(seq 1 30); do
-            if curl --silent --fail --max-time 2 http://127.0.0.1:8787/healthz >/dev/null; then
+            STATUS=$(curl --silent --show-error --output /tmp/health-body --write-out "%{http_code}" --max-time 2 http://127.0.0.1:8787/healthz || true)
+            if [ "$STATUS" = "200" ]; then
+              READY=true
               break
+            fi
+            if [ "$STATUS" = "500" ]; then
+              cat /tmp/wrangler.log
+              cat /tmp/health-body
+              exit 1
             fi
             if ! kill -0 "$WRANGLER_PID" 2>/dev/null; then
               cat /tmp/wrangler.log
@@ -38,7 +46,15 @@ jobs:
             fi
             sleep 2
           done
-          node scripts/worker-smoke-test.mjs
+          if [ "$READY" != "true" ]; then
+            cat /tmp/wrangler.log
+            cat /tmp/health-body || true
+            exit 1
+          fi
+          if ! node scripts/worker-smoke-test.mjs; then
+            cat /tmp/wrangler.log
+            exit 1
+          fi
       - name: Upload generated package lock for review
         if: always() && hashFiles('package-lock.json') != ''
         uses: actions/upload-artifact@v4

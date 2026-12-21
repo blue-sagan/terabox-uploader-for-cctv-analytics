@@ -188,6 +188,17 @@ export class TeraBoxOpenPlatform {
     return updated;
   }
 
+  async connectionStatus() {
+    const record = await this.tokenStore.get();
+    return {
+      connected: Boolean(record && typeof record.accessToken === 'string' &&
+        typeof record.refreshToken === 'string' && typeof record.userId === 'string'),
+      userId: record?.userId ?? null,
+      apiDomain: record?.apiDomain ?? null,
+      expiresAt: record?.expiresAt ?? null,
+    };
+  }
+
   async getAccessContext() {
     if (this.refreshInFlight) return this.refreshInFlight;
     const run = async () => {

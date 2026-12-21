@@ -1,13 +1,14 @@
-# Upstream source snapshot (reference only)
+# Upstream source snapshot
 
 This directory preserves the MIT-licensed upstream source snapshot from https://github.com/seiya-dev/terabox-node (upstream main commit 639bda43887381e9e14495eefbc0b7b054fbe14d).
 
-**This snapshot is for source review and attribution only. It is not part of the Melyqra runtime and must not be installed or executed.**
+The source tree is retained unchanged for attribution and review. The Melyqra runtime does not execute the interactive CLI entrypoints or destructive sync/delete module. It imports the upstream TeraBox client library separately as the pinned npm dependency `terabox-api@2.9.5`.
 
-Security findings requiring hardening before any reuse:
-- The upstream root package declares a native `postinstall` build script.
-- Interactive login code exposes NDUS session-cookie material in terminal output.
-- The upstream sync CLI can perform destructive remote operations.
-- Its NDUS-cookie session authentication is not equivalent to the official Open Platform OAuth flow.
+Security controls added by Melyqra:
+- The owner NDUS cookie is entered through a local QR setup helper and sent to Cloudflare Worker secrets without printing or writing the value to disk.
+- The runtime validates the owner session before every archive operation.
+- The customer tenant path is derived only from a verified Google identity.
+- Uploads are non-destructive and verify remote size and MD5.
+- Customer APIs never expose the owner cookie or raw TeraBox URLs.
 
-Melyqra's hardened gateway lives in `src/`. Only reviewed, non-destructive adapter code may be added to that runtime. Preserve this source snapshot and the upstream MIT license when making derivative changes.
+Preserve the upstream MIT license when modifying or redistributing this derivative project.

@@ -110,3 +110,24 @@ test('D1 audit log stores event metadata without archive content or raw URLs', a
   assert.equal(JSON.stringify(row).includes('terabox.com'), false);
   db.database.close();
 });
+
+
+test('a stale D1 upload lease owner cannot complete or release a reclaimed reservation', async () => {
+  const db = await createD1();
+  const store = new D1IdempotencyStore({ db, leaseMs: 1000, ttlMs: 10000 });
+  const key = 'google-subject:lease-fencing-000001';
+  const input = { sha256: 'e'.repeat(64), objectName: 'clip.mp4' };
+  const first = await store.reserve(key, input, 1000);
+  const second = await store.reserve(key, input, 2001);
+  assert.equal(first.status, 'owner');
+  assert.equal(second.status, 'owner');
+  assert.notEqual(first.ownerToken, second.ownerToken);
+  await assert.rejects(store.complete(key, 'stale-ref', 2002, first.ownerToken), /reservation was lost/);
+  await store.release(key, first.ownerToken);
+  assert.equal((await store.reserve(key, input, 2003)).status, 'pending');
+  await store.complete(key, 'fresh-ref', 2004, second.ownerToken);
+  assert.deepEqual(await store.reserve(key, input, 2005), {
+    status: 'completed', archiveRef: 'fresh-ref',
+  });
+  db.database.close();
+});

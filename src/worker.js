@@ -34,7 +34,7 @@ function createHandler(env) {
     const tokenStore = new D1EncryptedTokenStore({
       db: env.DB,
       encryptionKey: env.TERABOX_TOKEN_ENCRYPTION_KEY,
-      leaseMs: 60000,
+      leaseMs: 90000,
     });
     teraboxClient = new TeraBoxOpenPlatform({
       clientId: env.TERABOX_CLIENT_ID,

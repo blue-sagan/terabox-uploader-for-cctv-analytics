@@ -100,7 +100,7 @@ export class TeraBoxOpenPlatform {
     this.tokenStore = tokenStore;
     this.fetchImpl = fetchImpl;
     this.now = now;
-    this.appRoot = appRootPath(appRoot);
+    this.appRoot = appRoot == null ? null : appRootPath(appRoot);
     this.chunkSize = chunkSize;
     this.refreshInFlight = null;
     if (!tokenStore || typeof tokenStore.get !== 'function' || typeof tokenStore.set !== 'function') {
@@ -248,7 +248,7 @@ export class TeraBoxOpenPlatform {
   }
 
   async putEvidence({ identity, objectName, content }) {
-    const folderPath = tenantArchivePath(this.appRoot, identity);
+    if (!this.appRoot) throw new Error('TeraBox application root is not configured');\n    const folderPath = tenantArchivePath(this.appRoot, identity);
     if (typeof objectName !== 'string' || objectName.length < 1 || objectName.length > 180 ||
         !/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(objectName) ||
         objectName === '.' || objectName === '..' || objectName.endsWith('.') || objectName.endsWith(' ')) {

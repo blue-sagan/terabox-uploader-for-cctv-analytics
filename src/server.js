@@ -122,6 +122,9 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
   if (typeof verifyIdentity !== 'function') throw new Error('Identity verifier is required');
   const idempotency = idempotencyStore || new MemoryIdempotencyStore();
   const inFlight = new Map();
+  const heartbeatIntervalMs = Number.isFinite(leaseHeartbeatMs) && leaseHeartbeatMs > 0
+    ? Math.min(Math.floor(leaseHeartbeatMs), 60000)
+    : 20000;
 
   return nodeCreateServer(async (req, res) => {
     const requestId = randomUUID();
@@ -234,8 +237,9 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
       const pendingEntry = { sha256, objectName, promise: null };
       let heartbeatTimer = null;
       let heartbeatError = null;
+      let heartbeatStopped = false;
       const scheduleLeaseRenewal = () => {
-        if (typeof idempotency.renew !== 'function') return;
+        if (heartbeatStopped || typeof idempotency.renew !== 'function') return;
         heartbeatTimer = setTimeout(async () => {
           try {
             await idempotency.renew(idempotencyKey, reservation.ownerToken, now());
@@ -243,7 +247,7 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
           } catch (error) {
             heartbeatError = error;
           }
-        }, leaseHeartbeatMs);
+        }, heartbeatIntervalMs);
       };
       scheduleLeaseRenewal();
       pendingEntry.promise = (async () => {
@@ -276,6 +280,7 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
           await idempotency.release(idempotencyKey, reservation.ownerToken).catch(() => {});
           throw error;
         } finally {
+          heartbeatStopped = true;
           if (heartbeatTimer) clearTimeout(heartbeatTimer);
         }
       })();

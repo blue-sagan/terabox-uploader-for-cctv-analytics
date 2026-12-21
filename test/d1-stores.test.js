@@ -35,6 +35,8 @@ const ownerRecord = {
   accessToken: 'owner-access-private',
   refreshToken: 'owner-refresh-private',
   expiresAt: 1700000000000,
+  refreshExpiresAt: 1702500000000,
+  domainsFetchedAt: 1699999000000,
   apiDomain: 'www.terabox.com',
   uploadDomain: 'c-jp.terabox.com',
   userId: 'owner-123',

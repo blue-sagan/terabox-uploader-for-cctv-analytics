@@ -161,9 +161,18 @@ test('does not report an existing file as archived without matching size and MD5
     },
     async set() {},
   };
-  const fetchImpl = async () => response({
-    errno: 0, return_type: 2, info: { size: content.length, md5: '0'.repeat(32), fs_id: 22 },
-  });
+  const fetchImpl = async url => {
+    if (String(url).includes('/openapi/api/list')) {
+      return response({ errno: 0, info: [{
+        server_filename: 'a@gmail.com', isdir: 1,
+        path: '/app/evidence/a@gmail.com',
+      }] });
+    }
+    return response({
+      errno: 0, return_type: 2,
+      info: { size: content.length, md5: '0'.repeat(32), fs_id: 22 },
+    });
+  };
   const api = new TeraBoxOpenPlatform({ ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot: '/app' });
   await assert.rejects(api.putEvidence({
     identity: { sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true },

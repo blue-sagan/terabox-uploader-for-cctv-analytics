@@ -19,6 +19,27 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run check
+      - name: Build Oracle container image
+        run: docker build --pull -t melyqra-terabox-archive:ci .
+      - name: Oracle container health smoke test
+        run: |
+          set -euo pipefail
+          docker run -d --name melyqra-terabox-archive-ci \
+            -e ARCHIVE_SERVICE_TOKEN=ci-demo-internal-token-that-is-long-enough-123456 \
+            -p 8080:8080 melyqra-terabox-archive:ci
+          trap 'docker rm -f melyqra-terabox-archive-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' melyqra-terabox-archive-ci)" != "true" ]; then
+              docker logs melyqra-terabox-archive-ci
+              exit 1
+            fi
+            sleep 2
+          done
+          docker logs melyqra-terabox-archive-ci
+          exit 1
       - name: Cloudflare Worker runtime smoke test
         env:
           GOOGLE_OAUTH_CLIENT_ID: ci-demo-client-id

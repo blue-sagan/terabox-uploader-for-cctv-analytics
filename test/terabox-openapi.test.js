@@ -29,6 +29,9 @@ test('derives a tenant folder only from verified Gmail and immutable subject', (
     '/From：Other Applications/MelyqraGuard-123/evidence/camera.owner@gmail.com/',
   );
   assert.throws(() => tenantArchivePath('/app-root', {
+    sub: 'google-subject-123', email: 'owner@gmail.com', email_verified: true,
+  }));
+  assert.throws(() => tenantArchivePath('/app-root', {
     sub: 'google-subject-123', email: 'not-gmail@example.com', email_verified: true,
   }));
   assert.throws(() => tenantArchivePath('/app-root', {
@@ -171,7 +174,7 @@ test('does not report an existing file as archived without matching size and MD5
     }
     return response({
       errno: 0, return_type: 2,
-      info: { size: content.length, md5: '0'.repeat(32), fs_id: 22 },
+      info: { size: content.length, md5: '0'.repeat(32), fs_id: 22, path: appRoot + '/evidence/a@gmail.com/clip.mp4' },
     });
   };
   const api = new TeraBoxOpenPlatform({ ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot });

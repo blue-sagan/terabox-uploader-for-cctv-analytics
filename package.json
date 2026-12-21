@@ -3,15 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.19.0"
-  },
+  "engines": { "node": ">=22.19.0" },
   "scripts": {
     "start": "node src/index.js",
     "test": "node --test",
-    "check": "node --check src/security.js && node --check src/google-identity.js && node --check src/encrypted-token-store.js && node --check src/d1-stores.js && node --check src/idempotency-store.js && node --check src/terabox-openapi.js && node --check src/server.js && node --check src/index.js && node --check src/worker.js",
-    "dev": "npx wrangler dev",
-    "deploy": "npx wrangler deploy",
-    "migrate:remote": "npx wrangler d1 migrations apply terabox-evidence-gateway --remote"
+    "check": "node --check src/security.js && node --check src/google-identity.js && node --check src/encrypted-token-store.js && node --check src/d1-stores.js && node --check src/idempotency-store.js && node --check src/terabox-openapi.js && node --check src/server.js && node --check src/index.js && node --check src/worker.js && node --check scripts/worker-smoke-test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:remote": "wrangler d1 migrations apply terabox-evidence-gateway --remote"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
   }
 }

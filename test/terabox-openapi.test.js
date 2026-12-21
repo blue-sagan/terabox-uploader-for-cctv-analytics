@@ -179,3 +179,54 @@ test('does not report an existing file as archived without matching size and MD5
     objectName: 'clip.mp4', content,
   }), /existing remote file does not match/);
 });
+
+
+test('refuses to use an expired 30-day refresh token and requires owner reauthorization', async () => {
+  const now = 1700000000000;
+  const tokenStore = {
+    async get() {
+      return {
+        accessToken: 'expired-access', refreshToken: 'expired-refresh',
+        expiresAt: now - 1, refreshExpiresAt: now - 1,
+        domainsFetchedAt: now - 3600000,
+        apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1',
+      };
+    },
+    async set() {},
+  };
+  const api = new TeraBoxOpenPlatform({
+    ...credentials, tokenStore, fetchImpl: async () => { throw new Error('must not refresh expired grant'); },
+    now: () => now, appRoot: '/app',
+  });
+  await assert.rejects(api.getAccessContext(), /authorization expired; reauthorize/);
+});
+
+test('refreshes TeraBox domain metadata after the documented one-hour cache window', async () => {
+  const now = 1700000000000;
+  let stored = {
+    accessToken: 'valid-access', refreshToken: 'valid-refresh',
+    expiresAt: now + 3600000, refreshExpiresAt: now + 20 * 86400000,
+    domainsFetchedAt: now - 2 * 3600000,
+    apiDomain: 'www.terabox.com', uploadDomain: 'c-jp.terabox.com', userId: 'owner-1',
+  };
+  let calls = 0;
+  const tokenStore = {
+    async get() { return stored; },
+    async set(value) { stored = value; },
+  };
+  const api = new TeraBoxOpenPlatform({
+    ...credentials, tokenStore, now: () => now, appRoot: '/app',
+    fetchImpl: async url => {
+      calls++;
+      assert.ok(String(url).endsWith('/oauth/tokeninfo'));
+      return response({ errno: 0, data: {
+        api_domain: 'uk.terabox.com', upload_domain: 'upload.terabox.com', user_id: 'owner-1',
+      } });
+    },
+  });
+  const context = await api.getAccessContext();
+  assert.equal(context.apiDomain, 'uk.terabox.com');
+  assert.equal(context.uploadDomain, 'upload.terabox.com');
+  assert.equal(stored.domainsFetchedAt, now);
+  assert.equal(calls, 1);
+});

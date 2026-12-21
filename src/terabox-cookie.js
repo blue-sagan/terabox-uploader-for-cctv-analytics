@@ -52,13 +52,14 @@ export class TeraBoxCookieArchive {
     }
 
     const app = await this.getApp();
-    let folder = providerOk(await app.getRemoteDir(tenantPath), 'tenant folder lookup');
+    let folder = await app.getRemoteDir(tenantPath);
+    if (!folder || Number(folder.errno) !== 0) {
+      providerOk(await app.createDir(tenantPath), 'tenant folder creation');
+      folder = await app.getRemoteDir(tenantPath);
+    }
+    folder = providerOk(folder, 'tenant folder verification');
     if (!Array.isArray(folder.list)) {
-      const created = providerOk(await app.createDir(tenantPath), 'tenant folder creation');
-      folder = providerOk(await app.getRemoteDir(tenantPath), 'tenant folder verification');
-      if (!Array.isArray(folder.list) || Number(created.errno) !== 0) {
-        throw new Error('TeraBox tenant folder could not be verified after creation');
-      }
+      throw new Error('TeraBox tenant folder listing was not valid');
     }
 
     const existing = folder.list.find(item => item.server_filename === name);

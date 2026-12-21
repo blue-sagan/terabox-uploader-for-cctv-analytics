@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TeraBoxCookieArchive, safeInternalTokenMatch } from './terabox-cookie.js';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -74,7 +76,7 @@ export function createTeraBoxContainerServer({
   });
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === new URL('file://' + process.argv[1]).pathname) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const server = createTeraBoxContainerServer();
   server.listen(PORT, '0.0.0.0', () => process.stdout.write(`TeraBox archive container listening on ${PORT}\\n`));
 }

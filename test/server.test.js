@@ -134,4 +134,28 @@ test('fails closed when no TeraBox adapter is configured', async () => {
     assert.equal(response.status, 503);
     assert.equal((await response.json()).error, 'archive_adapter_unavailable');
   });
+
+test('concurrent retries with one idempotency key produce one archive write', async () => {
+  let uploads = 0;
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: { put: async () => {
+      uploads++;
+      await new Promise(resolve => setTimeout(resolve, 40));
+      return 'opaque-concurrent-ref';
+    } },
+  }, async base => {
+    const body = payload('concurrent-content');
+    const options = {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'concurrent-request-001' },
+      body: JSON.stringify(body),
+    };
+    const [first, second] = await Promise.all([
+      fetch(base + '/v1/archive', options),
+      fetch(base + '/v1/archive', options),
+    ]);
+    assert.deepEqual([first.status, second.status].sort(), [200, 201]);
+    assert.equal(uploads, 1);
+  });
 });

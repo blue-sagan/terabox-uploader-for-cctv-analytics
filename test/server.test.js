@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createEvidenceServer } from '../src/server.js';
+
+async function withServer(options, fn) {
+  const server = createEvidenceServer(options);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  try { await fn(`http://127.0.0.1:${address.port}`); }
+  finally { await new Promise(resolve => server.close(resolve)); }
+}
+
+function payload(text) {
+  const content = Buffer.from(text);
+  return {
+    objectName: 'front-gate-clip.mp4',
+    contentBase64: content.toString('base64'),
+    sha256: createHash('sha256').update(content).digest('hex'),
+  };
+}
+
+test('health endpoint is public and does not reveal configuration', async () => {
+  await withServer({ verifyIdentity: async () => { throw new Error('not called'); } }, async base => {
+    const response = await fetch(base + '/healthz');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, service: 'melyqra-terabox-gateway' });
+  });
+});
+
+test('rejects unauthenticated archive requests', async () => {
+  await withServer({ verifyIdentity: async () => ({}) }, async base => {
+    const response = await fetch(base + '/v1/archive', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload('clip')),
+    });
+    assert.equal(response.status, 401);
+  });
+});
+
+test('archives to the server-derived Gmail folder and audits without exposing a URL', async () => {
+  const stored = [];
+  const audits = [];
+  await withServer({
+    verifyIdentity: async token => token === 'valid-demo-token'
+      ? { sub: 'google-subject-123', email: 'Demo.User@gmail.com', email_verified: true }
+      : Promise.reject(new Error('invalid')),
+    archiveAdapter: { put: async input => {
+      stored.push(input);
+      return 'terabox-object:opaque-123';
+    } },
+    audit: async event => audits.push(event),
+    now: () => 1700000000000,
+  }, async base => {
+    const body = payload('cctv-demo-clip');
+    const response = await fetch(base + '/v1/archive', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer valid-demo-token',
+        'content-type': 'application/json',
+        'idempotency-key': 'demo-request-000001',
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.status, 'archived');
+    assert.equal(result.archiveRef, 'terabox-object:opaque-123');
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].tenantPath, 'evidence/demo.user@gmail.com/');
+    assert.equal(stored[0].tenantSubject, 'google-subject-123');
+    assert.equal(stored[0].content.toString(), 'cctv-demo-clip');
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].tenantSubject, 'google-subject-123');
+    assert.equal(JSON.stringify(result).includes('https://'), false);
+  });
+});
+
+test('idempotent retry does not upload the same evidence twice', async () => {
+  let uploads = 0;
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: { put: async () => { uploads++; return 'opaque-ref'; } },
+  }, async base => {
+    const body = payload('same-content');
+    const options = {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'same-request-000001' },
+      body: JSON.stringify(body),
+    };
+    assert.equal((await fetch(base + '/v1/archive', options)).status, 201);
+    const retry = await fetch(base + '/v1/archive', options);
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).replay, true);
+    assert.equal(uploads, 1);
+  });
+});
+
+test('rejects idempotency-key reuse for different evidence', async () => {
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: { put: async () => 'opaque-ref' },
+  }, async base => {
+    const headers = { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'same-request-000002' };
+    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(payload('one')) })).status, 201);
+    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(payload('two')) })).status, 409);
+  });
+});
+
+test('rejects path traversal and checksum tampering before archive write', async () => {
+  let uploads = 0;
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: { put: async () => { uploads++; return 'opaque-ref'; } },
+  }, async base => {
+    const headers = { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'bad-request-000001' };
+    const traversal = payload('x'); traversal.objectName = '../escape.mp4';
+    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(traversal) })).status, 500);
+    const tampered = payload('x'); tampered.sha256 = '0'.repeat(64);
+    assert.equal((await fetch(base + '/v1/archive', { method: 'POST', headers, body: JSON.stringify(tampered) })).status, 422);
+    assert.equal(uploads, 0);
+  });
+});
+
+test('fails closed when no TeraBox adapter is configured', async () => {
+  await withServer({
+    verifyIdentity: async () => ({ sub: 'google-subject-123', email: 'a@gmail.com', email_verified: true }),
+    archiveAdapter: null,
+  }, async base => {
+    const response = await fetch(base + '/v1/archive', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token', 'content-type': 'application/json', 'idempotency-key': 'offline-demo-000001' },
+      body: JSON.stringify(payload('clip')),
+    });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, 'archive_adapter_unavailable');
+  });
+});

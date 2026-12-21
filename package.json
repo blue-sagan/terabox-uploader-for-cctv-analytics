@@ -1,0 +1,26 @@
+{
+  "name": "@melyqra/terabox-evidence-gateway",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "start:container": "node src/terabox-container.js",
+    "test": "node --test",
+    "check": "node --check src/security.js && node --check src/google-identity.js && node --check src/d1-stores.js && node --check src/idempotency-store.js && node --check src/terabox-cookie.js && node --check src/terabox-container.js && node --check src/server.js && node --check src/index.js && node --check src/worker.js && node --check scripts/worker-smoke-test.mjs && node --check scripts/owner-qr-setup.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:remote": "wrangler d1 migrations apply terabox-evidence-gateway --remote",
+    "connect:owner": "node scripts/owner-qr-setup.js"
+  },
+  "dependencies": {
+    "terabox-api": "2.9.5",
+    "qrcode-terminal": "0.12.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

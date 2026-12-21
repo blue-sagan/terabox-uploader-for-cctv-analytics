@@ -2,35 +2,48 @@
 
 ## Trust boundaries
 
-1. Google OIDC ID token is verified server-side against Google's rotating JWKS, issuer, audience, expiry, signature and verified-email claim.
+1. Google OIDC ID tokens are verified server-side against Google's rotating JWKS, issuer, audience, signature, expiry and verified-email claim.
 2. The immutable Google `sub` is the authorization identity. A verified `@gmail.com` address is used only as the human-readable TeraBox folder label.
 3. The caller cannot choose a tenant path, TeraBox account, remote URL or archive reference.
-4. TeraBox access is owner-side only. The adapter must never return raw share/download URLs or session data.
-5. The Melyqra Guard API should call this service over a private authenticated channel. Do not expose this service directly to browsers.
+4. One owner-authorized TeraBox account is used for archive writes. The customer and Melyqra Guard staff do not receive the account's TeraBox credentials or raw share/download URLs.
+5. The Melyqra Guard API calls this service over a private authenticated channel. Do not expose the Node listener directly to browsers or the public internet.
 
 ## Upload protocol
 
-- Require a customer Google ID token and an idempotency key.
-- Accept a bounded base64 payload (10 MiB demo/API cap; production CCTV clips should use R2 staging and a streaming internal transfer).
+- Require a verified Google ID token and idempotency key.
+- Accept a bounded base64 payload (10 MiB demo/API cap; production CCTV clips should use private R2 staging and streaming internal transfer).
 - Verify SHA-256 before archive.
-- Construct `evidence/<verified-lowercase-gmail>/` server-side.
-- Retain source staging until a production adapter confirms remote size and checksum.
-- Audit only metadata; never log tokens, content, cookies, or raw TeraBox URLs.
+- Construct `<TERABOX_APP_ROOT>/evidence/<verified-lowercase-gmail>/` server-side.
+- Verify that the tenant directory exists before uploading.
+- Retain source staging until remote final metadata matches expected path, size and MD5.
+- Audit metadata only; never log tokens, content, cookies, or raw TeraBox URLs.
 
-## TeraBox adapter gate
+## Official TeraBox adapter
 
-The upstream `terabox-node` CLI depends on `terabox-api` and an `ndus` session cookie. That is a reverse-engineered session-based integration, not proof of official Open Platform OAuth compatibility. The library's own API docs mention access-token parameters for Open API calls, while the upstream CLI configuration documents NDUS cookies. This project therefore does not silently treat the two credential models as interchangeable.
+The Melyqra adapter uses TeraBox's documented Open Platform application credentials and OAuth authorization-code exchange. It then resolves the account-specific `api_domain` and `upload_domain` from `/oauth/tokeninfo`. Refresh uses the rotating refresh token and persists the replacement token after success.
 
-The adapter is deliberately disabled in the server entrypoint. It may only be enabled after:
-- the account is authorised for the integration and the chosen authentication method is confirmed against current TeraBox terms and official documentation;
-- session secrets are stored in a dedicated secret manager accessible only to the archive service owner;
-- uploads use a least-privilege, non-destructive operation set;
-- a real test upload, remote metadata read-back, size/hash verification and delete-free rollback test pass.
+Uploads follow the documented sequence:
+1. `/openapi/api/precreate` with the absolute app-scoped path and per-chunk MD5 list.
+2. `/rest/2.0/pcs/superfile2` on the returned upload domain, in precreate block order.
+3. `/openapi/api/create` with `rtype=0` (fail on name conflict; never overwrite).
+4. Verify returned final path, size, file ID and MD5 before reporting archive success.
 
-No customer-facing endpoint accepts TeraBox cookies, passwords, share URLs or arbitrary remote paths.
+The TeraBox access token is supplied only in the server-to-server API request. The adapter rejects provider-supplied API domains outside `*.terabox.com` to prevent SSRF. Redirects are disabled for authenticated calls.
+
+The upstream `terabox-node` project uses an NDUS web-session cookie and includes interactive login output that can expose cookie material. That implementation is preserved for review only; it is not part of the Melyqra runtime.
+
+## Token persistence
+
+Owner OAuth tokens are stored in a single encrypted file using AES-256-GCM. The file is atomically replaced with restrictive permissions. The encryption key, TeraBox application credentials and owner admin token must be supplied through a secret manager/runtime environment. The token file must live on a persistent, access-controlled volume. Do not use an ephemeral filesystem or commit the token file.
+
+## Folder provisioning
+
+The public TeraBox Open Platform documentation specifies an application-scoped root and documents list, precreate, multipart upload and create-file operations. It does not document a supported directory-creation operation. The adapter therefore checks that the tenant folder exists and fails closed when it does not. Automatic folder creation must wait for TeraBox to confirm an official supported endpoint; do not guess an undocumented `mkdir` API.
 
 ## Current limitations
 
-- The demo HTTP API is operational, but live TeraBox archive writes are intentionally disabled until the adapter's authentication and API behavior are validated.
-- The current API body cap is for deterministic integration tests only; large CCTV evidence must flow through private R2 staging/streaming.
-- Persistent audit/idempotency storage and authenticated staff delivery approvals are integration requirements for the Guard production workflow, not implemented by this isolated uploader gateway.
+- The owner must obtain Open Platform credentials and authorize the TeraBox account. No credentials are included in the repository.
+- Tenant folders must be provisioned in the TeraBox app until the provider documents a supported folder-creation API.
+- The current HTTP payload cap is for deterministic integration tests; production CCTV clips must use private R2 staging/streaming.
+- Idempotency and audit storage are process-memory only in this standalone Node demo. Production deployment needs durable storage and single-writer/locking semantics.
+- This repository does not implement the Guard customer request/reviewer workflow, WhatsApp notification, or authenticated evidence-delivery gateway. Those must be integrated with the existing Melyqra Guard application before customer delivery is enabled.

@@ -280,3 +280,27 @@ test('accepts the documented multipart upload success response when errno is omi
   assert.equal(result.fsId, '987654321');
   assert.equal(result.size, content.length);
 });
+
+
+test('rejects an oversized chunked TeraBox response without a Content-Length header', async () => {
+  const content = Buffer.from('small evidence');
+  const tokenStore = {
+    async get() {
+      return {
+        accessToken: 'owner-access', refreshToken: 'owner-refresh',
+        expiresAt: 1700009999000, refreshExpiresAt: 1702500000000,
+        domainsFetchedAt: 1700000000000, apiDomain: 'www.terabox.com',
+        uploadDomain: 'c-jp.terabox.com', userId: 'owner-1',
+      };
+    },
+    async set() {},
+  };
+  const fetchImpl = async () => new Response('x'.repeat(1024 * 1024 + 1));
+  const api = new TeraBoxOpenPlatform({
+    ...credentials, tokenStore, fetchImpl, now: () => 1700000000000, appRoot,
+  });
+  await assert.rejects(
+    api.putEvidence({ identity, objectName: 'clip.mp4', content }),
+    /response was too large/,
+  );
+});

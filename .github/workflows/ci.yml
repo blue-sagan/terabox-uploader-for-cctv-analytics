@@ -43,7 +43,7 @@ jobs:
           node scripts/worker-smoke-test.mjs
       - name: Upload generated package lock for review
         if: always() && hashFiles('package-lock.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generated-package-lock
           path: package-lock.json

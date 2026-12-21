@@ -17,19 +17,22 @@ The full upstream source snapshot is preserved under `vendor/legacy-upstream-ter
 
 The existing D1 database `terabox-evidence-gateway` remains bound as `DB` for idempotency and audit. The Worker and its TeraBox Container are configured but **not deployed**.
 
-Set secrets using Wrangler from the repository root:
+Set the Google OAuth client ID using Wrangler:
 
 ```powershell
 npx.cmd wrangler secret put GOOGLE_OAUTH_CLIENT_ID
-npx.cmd wrangler secret put TERABOX_NDUS
-npx.cmd wrangler secret put ARCHIVE_SERVICE_TOKEN
 ```
 
-- `GOOGLE_OAUTH_CLIENT_ID`: the Google OAuth client ID used by the Guard sign-in flow.
-- `TERABOX_NDUS`: the owner-only TeraBox session cookie value (the value only, not the `ndus=` prefix). Treat it as a password. Never paste it into ChatGPT, issues, logs, or Git.
-- `ARCHIVE_SERVICE_TOKEN`: a random secret of at least 32 characters used only between the Worker and its private Container. Generate locally with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+After the Worker is deployed and Wrangler is authenticated, run the owner QR setup helper from a trusted Windows machine:
 
-The owner must provide the NDUS cookie through Cloudflare's secure secret prompt. Customers and Guard staff do not need TeraBox accounts. If the session expires, update the Worker secret with a newly obtained owner session; do not add customer session cookies.
+```powershell
+npm install --ignore-scripts
+npm run connect:owner
+```
+
+The helper displays a TeraBox QR code, waits for the Melyqra-owned account to approve login, then uploads the NDUS session and a generated internal Worker-to-Container token through Wrangler standard input. It does not print or write the cookie to disk. It asks for confirmation before changing Cloudflare secrets. **Never paste the NDUS cookie into ChatGPT, GitHub, logs, or customer-facing settings.**
+
+If the session expires, rerun the owner QR setup. Do not add customer TeraBox cookies.
 
 ## Local development
 
@@ -58,7 +61,7 @@ To run the Node gateway locally, set `GOOGLE_OAUTH_CLIENT_ID`, `TERABOX_NDUS`, a
 ## Current limits / production gates
 
 - The gateway demo HTTP cap is 10 MiB. Larger CCTV clips need R2 staging plus streaming/chunk transfer through the container before production.
-- The new adapter tests use mocked TeraBox responses; they do not prove a live TeraBox account connection.
+- The adapter tests use mocked TeraBox responses; they do not prove a live TeraBox account connection.
 - Cloudflare Container availability/limits and the account's Containers entitlement must be confirmed by a manual Wrangler dry run/build before deployment.
 - The Guard customer evidence-request, authenticated staff approval, WhatsApp notification and expiring delivery workflow remains a separate integration with the Melyqra Guard app.
 - No Worker or Container has been deployed. No PR has been merged.

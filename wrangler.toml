@@ -12,3 +12,5 @@ binding = "DB"
 database_name = "terabox-evidence-gateway"
 database_id = "46c476f5-d9ac-4a6e-bcff-1608f2b3dfd0"
 migrations_dir = "migrations"
+
+migrations_table = "d1_migrations"

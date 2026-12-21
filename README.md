@@ -41,7 +41,7 @@ npm install --ignore-scripts
 npm run connect:owner
 ```
 
-The helper displays a TeraBox QR code, waits for the Melyqra-owned account to approve login, then uploads the NDUS session and a generated internal Worker-to-Container token through Wrangler standard input after explicit confirmation. It does not print or write the cookie to disk. **Never paste the NDUS cookie into ChatGPT, GitHub, logs, or customer-facing settings.**
+The helper displays a TeraBox QR code, waits for the Melyqra-owned account to approve login, then uploads the NDUS session and a generated internal Worker-to-Oracle-Container token through Wrangler standard input after explicit confirmation. It prints the generated service token once in the trusted terminal so you can copy it into the Oracle Container Instance environment; avoid terminal recording, do not save it, and never share it. The NDUS cookie is not printed or written to disk. **Never paste the NDUS cookie into ChatGPT, GitHub, logs, or customer-facing settings.**
 
 If the session expires, rerun the owner QR setup. Do not add customer TeraBox cookies.
 

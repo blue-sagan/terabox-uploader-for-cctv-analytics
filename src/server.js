@@ -118,7 +118,7 @@ async function readJson(req) {
   catch { throw Object.assign(new Error('Invalid JSON body'), { status: 400 }); }
 }
 
-export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now, ownerAdminToken, teraboxClient, idempotencyStore }) {
+export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = async () => {}, now = Date.now, ownerAdminToken, teraboxClient, idempotencyStore, leaseHeartbeatMs = 20000 }) {
   if (typeof verifyIdentity !== 'function') throw new Error('Identity verifier is required');
   const idempotency = idempotencyStore || new MemoryIdempotencyStore();
   const inFlight = new Map();
@@ -243,7 +243,7 @@ export function createEvidenceServer({ verifyIdentity, archiveAdapter, audit = a
           } catch (error) {
             heartbeatError = error;
           }
-        }, 20000);
+        }, leaseHeartbeatMs);
       };
       scheduleLeaseRenewal();
       pendingEntry.promise = (async () => {

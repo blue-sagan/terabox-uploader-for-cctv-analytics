@@ -81,6 +81,7 @@ export class TeraBoxCookieArchive {
       }
 
       const fullPath = `${tenantPath.replace(/\/+$/, '')}/${name}`;
+      const remoteMd5 = expectedRemoteMd5(hash);
       if (existing) {
         if (Number(existing.size) !== content.length) {
           throw new Error('A different file already exists at this evidence path; refusing to overwrite it');

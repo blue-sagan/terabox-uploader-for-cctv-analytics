@@ -42,8 +42,9 @@ The MIT-licensed upstream source is preserved under `vendor/legacy-upstream-tera
 
 ## Current limitations
 
+- The uploader implementation is merged into `main` in PR #3 (merge commit `b4ebcda01aa161c6939a99fe90402ea31618022f`).
 - The current HTTP payload cap is 10 MiB. Production CCTV clips need private R2 staging and streaming/chunk transfer through the Container.
 - Mocked adapter tests do not prove a live owner-account upload. A small non-sensitive upload and remote read-back must be performed after the owner session is configured.
-- Cloudflare Container availability, build support and outbound network capability must be confirmed with a manual Wrangler dry run in the account.
+- Cloudflare Container availability, build support and outbound network capability must be confirmed with a manual Wrangler dry run/build in the account.
 - The Guard customer request/reviewer workflow, WhatsApp notification, and authenticated expiring/revocable delivery gateway are not implemented in this repository. Integrate them with Melyqra Guard before customer delivery is enabled.
-- The Worker and Container are configured but intentionally not deployed; the PR remains unmerged.
+- The Worker and Container are configured but intentionally not deployed.

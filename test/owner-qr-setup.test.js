@@ -10,7 +10,7 @@ test('extracts only the NDUS value from the owner cookie header', () => {
 });
 
 test('rejects missing, short, and header-injected NDUS values', () => {
-  assert.throws(() => extractNdusCookie('lang=en; other=value'), /session cookie/);
+  assert.throws(() => extractNdusCookie('lang=en; other=value'), /valid owner session/);
   assert.throws(() => extractNdusCookie('ndus=short'), /valid owner session/);
   assert.throws(() => extractNdusCookie('ndus=valid-owner-cookie-value-123456\r\nX-Test: bad'), /valid owner session/);
 });

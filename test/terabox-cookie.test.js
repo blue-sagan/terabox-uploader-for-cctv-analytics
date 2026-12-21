@@ -14,6 +14,9 @@ function fakeApp() {
     async checkLogin() { calls.push('checkLogin'); return { errno: 0 }; },
     async getRemoteDir(path) {
       calls.push(['getRemoteDir', path]);
+      if (calls.filter(call => Array.isArray(call) && call[0] === 'getRemoteDir').length === 1) {
+        return { errno: -9, list: [] };
+      }
       return { errno: 0, list: [] };
     },
     async createDir(path) { calls.push(['createDir', path]); return { errno: 0 }; },

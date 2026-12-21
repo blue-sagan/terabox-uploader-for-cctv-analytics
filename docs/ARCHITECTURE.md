@@ -6,7 +6,17 @@
 2. The immutable Google `sub` is the authorization identity. A verified `@gmail.com` address is used only as the human-readable TeraBox folder label.
 3. The caller cannot choose a tenant path, TeraBox account, remote URL or archive reference.
 4. One owner-authorized TeraBox account is used for archive writes. The customer and Melyqra Guard staff do not receive the account's TeraBox credentials or raw share/download URLs.
-5. The Melyqra Guard API calls this service over a private authenticated channel. Do not expose the Node listener directly to browsers or the public internet.
+5. The Cloudflare Worker exposes a service API. Melyqra Guard must call it over a private authenticated channel; do not expose archive ingestion to arbitrary browsers.
+
+## Runtime and durable state
+
+- `src/worker.js` adapts the Node HTTP service through Cloudflare's documented `httpServerHandler` bridge with `nodejs_compat`.
+- `wrangler.toml` binds the dedicated `terabox-evidence-gateway` D1 database as `DB`.
+- `D1EncryptedTokenStore` persists AES-256-GCM-encrypted owner OAuth tokens in D1.
+- `D1EncryptedTokenStore.withLock` uses a lease row to serialize refresh-token rotation across Worker isolates.
+- `D1IdempotencyStore` atomically reserves archive operations, returns completed replays, and reclaims expired leases.
+- `D1AuditLog` writes metadata-only audit events; it deliberately omits customer email folder paths and raw URLs.
+- The local Node demo uses the encrypted file token store and in-memory idempotency adapter. The Cloudflare Worker is the intended persistent runtime.
 
 ## Upload protocol
 
@@ -15,8 +25,9 @@
 - Verify SHA-256 before archive.
 - Construct `<TERABOX_APP_ROOT>/evidence/<verified-lowercase-gmail>/` server-side.
 - Verify that the tenant directory exists before uploading.
-- Retain source staging until remote final metadata matches expected path, size and MD5.
+- Retain source staging until remote final metadata and a post-upload folder listing match expected path, size, file ID and MD5.
 - Audit metadata only; never log tokens, content, cookies, or raw TeraBox URLs.
+- Return only an opaque `terabox-fsid:<id>` reference to the internal caller.
 
 ## Official TeraBox adapter
 
@@ -26,15 +37,16 @@ Uploads follow the documented sequence:
 1. `/openapi/api/precreate` with the absolute app-scoped path and per-chunk MD5 list.
 2. `/rest/2.0/pcs/superfile2` on the returned upload domain, in precreate block order.
 3. `/openapi/api/create` with `rtype=0` (fail on name conflict; never overwrite).
-4. Verify returned final path, size, file ID and MD5 before reporting archive success.
+4. Verify returned final path, size, file ID and MD5.
+5. List the remote tenant folder and verify the new file's path, size, file ID and MD5 again.
 
-The TeraBox access token is supplied only in the server-to-server API request. The adapter rejects provider-supplied API domains outside `*.terabox.com` to prevent SSRF. Redirects are disabled for authenticated calls.
+The TeraBox access token is supplied only in server-to-server API requests. The adapter rejects provider-supplied API domains outside `*.terabox.com` to prevent SSRF. Redirects are disabled for authenticated calls.
 
 The upstream `terabox-node` project uses an NDUS web-session cookie and includes interactive login output that can expose cookie material. That implementation is preserved for review only; it is not part of the Melyqra runtime.
 
 ## Token persistence
 
-Owner OAuth tokens are stored in a single encrypted file using AES-256-GCM. The file is atomically replaced with restrictive permissions. The encryption key, TeraBox application credentials and owner admin token must be supplied through a secret manager/runtime environment. The token file must live on a persistent, access-controlled volume. Do not use an ephemeral filesystem or commit the token file.
+Cloudflare Worker tokens are encrypted before they enter D1. The encryption key, TeraBox application credentials, Google OAuth client ID and owner admin token are Worker secrets. D1 stores only the authenticated-encryption envelope. The local Node demo uses an AES-256-GCM encrypted file on a persistent private volume.
 
 ## Folder provisioning
 
@@ -45,5 +57,5 @@ The public TeraBox Open Platform documentation specifies an application-scoped r
 - The owner must obtain Open Platform credentials and authorize the TeraBox account. No credentials are included in the repository.
 - Tenant folders must be provisioned in the TeraBox app until the provider documents a supported folder-creation API.
 - The current HTTP payload cap is for deterministic integration tests; production CCTV clips must use private R2 staging/streaming.
-- Idempotency and audit storage are process-memory only in this standalone Node demo. Production deployment needs durable storage and single-writer/locking semantics.
-- This repository does not implement the Guard customer request/reviewer workflow, WhatsApp notification, or authenticated evidence-delivery gateway. Those must be integrated with the existing Melyqra Guard application before customer delivery is enabled.
+- The Guard customer request/reviewer workflow, WhatsApp notification, and authenticated expiring/revocable delivery gateway are not implemented in this repository. Integrate them with Melyqra Guard before customer delivery is enabled.
+- The Cloudflare Worker and D1 schema are configured, but the Worker is intentionally not deployed and the PR is not merged.

@@ -179,6 +179,19 @@ export class D1IdempotencyStore {
     return { status: 'pending' };
   }
 
+  async renew(key, ownerToken, now = Date.now()) {
+    if (typeof ownerToken !== 'string' || ownerToken.length < 16) {
+      throw new Error('A valid idempotency lease owner token is required');
+    }
+    const result = await this.db.prepare(
+      "UPDATE archive_idempotency SET lease_until = ?, expires_at = ?, updated_at = ? " +
+      "WHERE idempotency_key = ? AND status = 'pending' AND owner_token = ?",
+    ).bind(now + this.leaseMs, now + this.ttlMs, now, key, ownerToken).run();
+    if (Number(result.meta?.changes || 0) !== 1) {
+      throw new Error('D1 idempotency reservation was lost before renewal');
+    }
+  }
+
   async complete(key, archiveRef, now = Date.now(), ownerToken) {
     if (typeof ownerToken !== 'string' || ownerToken.length < 16) {
       throw new Error('A valid idempotency lease owner token is required');

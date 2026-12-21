@@ -34,9 +34,10 @@ npx.cmd wrangler secret put TERABOX_CLIENT_SECRET
 npx.cmd wrangler secret put TERABOX_PRIVATE_SECRET
 npx.cmd wrangler secret put TERABOX_TOKEN_ENCRYPTION_KEY
 npx.cmd wrangler secret put OWNER_ADMIN_TOKEN
+npx.cmd wrangler secret put TERABOX_APP_ROOT
 ```
 
-Set `TERABOX_APP_ROOT` to the exact app-scoped root from TeraBox in the Worker environment. It is a path, not a secret, but it must be owner-controlled.
+Set `TERABOX_APP_ROOT` to the exact app-scoped root from TeraBox in the Worker environment (the command above stores it as a secret for convenience). It is a path, not a secret, but it must be owner-controlled.
 
 All TeraBox settings must be configured together. Partial configuration intentionally prevents the Worker from starting.
 
